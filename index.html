@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jayesh Fatnani</title>
+    <link rel="stylesheet" href="/src/hero.css" />
+  </head>
+  <body>
+    <main class="hero" tabindex="-1">
+      <div class="portrait">
+        <img class="still" src="/media/portrait-a609d390-last.webp" alt="Jayesh Fatnani" fetchpriority="high" />
+        <video poster="/media/portrait-a609d390-start.png" muted playsinline preload="auto" aria-hidden="true"></video>
+      </div>
+      <h1 class="name reveal">JAYESH FATNANI</h1>
+      <div class="hardware reveal">
+        <ul class="hardware-group" role="list" aria-label="VR headsets">
+          <li class="hardware-quest-3"><img src="/img/devices/quest-3.webp" width="480" height="299" alt="Meta Quest 3" /></li>
+          <li class="hardware-quest-3s"><img src="/img/devices/quest-3s.webp" width="480" height="286" alt="Meta Quest 3S" /></li>
+          <li class="hardware-quest-2"><img src="/img/devices/quest-2.webp" width="480" height="285" alt="Meta Quest 2" /></li>
+        </ul>
+        <ul class="hardware-group" role="list" aria-label="Smart glasses">
+          <li class="hardware-ray-ban"><img src="/img/devices/ray-ban-meta.webp" width="560" height="196" alt="Ray-Ban Meta Wayfarer" /></li>
+          <li class="hardware-aura"><img src="/img/devices/xreal-aura.webp" width="480" height="188" alt="XREAL Aura" /></li>
+        </ul>
+      </div>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        <filter id="goo" x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="9" />
+          <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -12" />
+        </filter></defs></svg>
+    </main>
+    <section class="headset-view" aria-label="Inside the Quest 3" tabindex="-1" hidden>
+      <img src="/img/devices/quest-3-pov.webp" width="1672" height="941" alt="Two headset lenses frame a blue mountain landscape at dusk." />
+    </section>
+    <script type="module" src="/src/hero.js"></script>
+  </body>
+</html>
