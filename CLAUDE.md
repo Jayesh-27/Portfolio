@@ -24,4 +24,5 @@ npm run build
 - `src/headset-view.js`: scene state machine (`hero | entering | headset | opening | projects | closing | leaving`), scroll/touch/keyboard exit, menu lifecycle.
 - `src/vr-scene.js`: the 3D menu (two lens viewports, controller, panel, `CONTENT`, `setContent`, `setZoom`).
 - `src/project-page.js`: the Projects zoom of the real artwork; feeds `vr.setZoom`.
+- `src/project-data.js`: project write-ups (StrangeChess pages) shown inside the VR panel; images in `public/img/projects/`. Keep copy factual and checked against the project's own repo.
 - `src/lens-geometry.js`: lens constants and placement maths. `src/vr-menu-fallback.js`: flat DOM fallback.

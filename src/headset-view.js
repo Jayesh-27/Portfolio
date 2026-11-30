@@ -266,7 +266,11 @@ export function setupHeadsetView(introFinished) {
   });
 
   async function exit() {
-    if (scene === 'projects') return closeProject();
+    if (scene === 'projects') {
+      // Inside a project's pages, "back" goes to the Projects list first.
+      if (vr?.stepBack?.()) return;
+      return closeProject();
+    }
     if (scene !== 'headset') return;
     scene = 'leaving';
     await hideMenu();

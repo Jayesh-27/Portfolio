@@ -27,6 +27,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LENS, lensRects } from './lens-geometry.js';
+import { PROJECT_DETAILS } from './project-data.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -34,7 +35,7 @@ import { LENS, lensRects } from './lens-geometry.js';
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const PANEL_DISTANCE = 2;
-const PANEL_Y = 0.06;
+const PANEL_Y = 0; // the panel sits exactly in the middle of the lens
 const FOV = 38;
 const HALF_EYE = 0.034; // half the eye separation, in world units (the panel is 2 units away)
 const HAND = new Vector3(0.2, -0.1, -0.95);
@@ -45,10 +46,17 @@ const RAY_DIRECTION = new Vector3(0, 0, -1); // the ray leaves straight ahead of
 const DEFAULT_AIM = { u: -0.18, v: 0.05 };
 const TAN_HALF_FOV = Math.tan(MathUtils.degToRad(FOV / 2));
 
+// `wide` and `tall` hold the menu and the Projects list. `detail-*` hold a project's pages (text, image,
+// previous/next arrows). Wide panels are about 16:9 so a zoomed panel can fill most of the screen.
 const LAYOUTS = {
-  wide: { width: 1.16, height: 0.74, columns: 3, rows: 2, header: 0.16 },
+  wide: { width: 1.16, height: 0.68, columns: 3, rows: 2, header: 0.16 },
   tall: { width: 0.92, height: 1.12, columns: 2, rows: 3, header: 0.15 },
+  'detail-wide': { width: 1.5, height: 0.86, columns: 3, rows: 1, header: 0.16 },
+  'detail-tall': { width: 0.92, height: 1.34, columns: 3, rows: 1, header: 0.15 },
 };
+const ARROW_SIZE = 0.092;
+const PAGE_BOTTOM = 0.02; // gap between the page area and the panel's bottom edge
+const PAGE_FOOTER = 0.116; // height of the page counter row inside the page area
 
 // ---- Canvas drawn textures ------------------------------------------------------------------------
 
@@ -127,6 +135,20 @@ function drawPanel(ctx, w, h, layout, content) {
 }
 
 const ICONS = {
+  chess(ctx) {
+    // A pawn: head, tapered body and base.
+    ctx.beginPath();
+    ctx.arc(0, -0.56, 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-0.2, -0.26);
+    ctx.lineTo(-0.38, 0.5);
+    ctx.moveTo(0.2, -0.26);
+    ctx.lineTo(0.38, 0.5);
+    ctx.stroke();
+    roundedRect(ctx, -0.64, 0.5, 1.28, 0.42, 0.14);
+    ctx.stroke();
+  },
   projects(ctx) {
     for (const [x, y] of [[-0.8, -0.8], [0.08, -0.8], [-0.8, 0.08], [0.08, 0.08]]) {
       roundedRect(ctx, x, y, 0.72, 0.72, 0.16);
@@ -194,7 +216,42 @@ const ICONS = {
   },
 };
 
-function drawButton(ctx, w, h, { id, icon, label, kind }, hovered) {
+function drawArrowButton(ctx, w, h, { id, disabled }, hovered) {
+  const size = Math.min(w, h);
+  const inset = hovered ? 4 : 3;
+  ctx.save();
+  ctx.globalAlpha = disabled ? 0.32 : 1;
+  if (hovered) {
+    ctx.shadowColor = 'rgba(120, 175, 255, 0.85)';
+    ctx.shadowBlur = size * 0.12;
+  }
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, size / 2 - inset, 0, Math.PI * 2);
+  ctx.fillStyle = hovered ? 'rgba(104, 150, 255, 0.34)' : 'rgba(255, 255, 255, 0.075)';
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = hovered ? 4 : 2.5;
+  ctx.strokeStyle = hovered ? 'rgba(176, 208, 255, 0.98)' : 'rgba(255, 255, 255, 0.2)';
+  ctx.stroke();
+  const direction = id === 'next' ? 1 : -1;
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - direction * size * 0.07, h / 2 - size * 0.17);
+  ctx.lineTo(w / 2 + direction * size * 0.1, h / 2);
+  ctx.lineTo(w / 2 - direction * size * 0.07, h / 2 + size * 0.17);
+  ctx.lineWidth = size * 0.07;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = hovered ? '#ffffff' : 'rgba(240, 245, 255, 0.92)';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawButton(ctx, w, h, item, hovered) {
+  const { id, icon, label, kind } = item;
+  if (kind === 'arrow') {
+    drawArrowButton(ctx, w, h, item, hovered);
+    return;
+  }
   const compact = kind === 'back';
   const radius = compact ? h / 2 : Math.min(w, h) * 0.2;
   const inset = hovered ? 4 : 3;
@@ -268,9 +325,266 @@ function makeCursorTexture() {
   });
 }
 
-// What the panel shows. The first panel is the main menu; clicking Projects swaps in the projects panel.
+// ---- Project pages (text + image per page) ---------------------------------------------------------
+
+const imageCache = new Map();
+function loadImage(src) {
+  let entry = imageCache.get(src);
+  if (!entry) {
+    const img = new Image();
+    entry = { img, ready: false, promise: null };
+    entry.promise = new Promise(resolve => {
+      img.onload = () => { entry.ready = true; resolve(entry); };
+      img.onerror = () => {
+        imageCache.delete(src); // a failed load may be retried the next time the page is shown
+        resolve(entry);
+      };
+    });
+    img.src = src;
+    imageCache.set(src, entry);
+  }
+  return entry;
+}
+
+const PAGE_TONES = { win: '#5be8ff', draw: '#98a4bd', loss: '#ff6b86' };
+const font = (weight, px) => `${weight} ${px}px ${FONT}`;
+
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// Lays out (and, when `draw` is true, paints) a page's heading, lead, stat row and bullets. Returns the
+// height used, so the caller can shrink the type until it fits.
+function flowText(ctx, page, rect, unit, scale, draw) {
+  const x = rect.x;
+  let y = rect.y;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  const headingPx = 0.052 * unit * scale;
+  ctx.font = font(800, headingPx);
+  for (const line of wrapText(ctx, page.heading, rect.w)) {
+    if (draw) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
+      ctx.fillText(line, x, y);
+    }
+    y += headingPx * 1.14;
+  }
+  y += 0.018 * unit * scale;
+
+  if (page.lead) {
+    const px = 0.0275 * unit * scale;
+    ctx.font = font(500, px);
+    for (const line of wrapText(ctx, page.lead, rect.w)) {
+      if (draw) {
+        ctx.fillStyle = 'rgba(205, 220, 255, 0.84)';
+        ctx.fillText(line, x, y);
+      }
+      y += px * 1.34;
+    }
+    y += 0.018 * unit * scale;
+  }
+
+  if (page.stats) {
+    const valuePx = 0.074 * unit * scale;
+    const labelPx = 0.02 * unit * scale;
+    let cursor = x;
+    for (const stat of page.stats) {
+      ctx.font = font(800, valuePx);
+      const valueWidth = ctx.measureText(stat.value).width;
+      if (draw) {
+        ctx.fillStyle = PAGE_TONES[stat.tone] ?? '#ffffff';
+        ctx.fillText(stat.value, cursor, y);
+      }
+      ctx.font = font(700, labelPx);
+      const labelWidth = ctx.measureText(stat.label).width;
+      if (draw) {
+        ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+        ctx.fillText(stat.label, cursor, y + valuePx * 1.04);
+      }
+      cursor += Math.max(valueWidth, labelWidth) + 0.05 * unit * scale;
+    }
+    y += valuePx * 1.04 + labelPx * 1.5 + 0.022 * unit * scale;
+  }
+
+  // Links are drawn as text (the panel is a texture, so they cannot be clicked): a small label over the
+  // address, with the address shrunk to fit the column.
+  if (page.links) {
+    const labelPx = 0.019 * unit * scale;
+    for (const link of page.links) {
+      ctx.font = font(700, labelPx);
+      if (draw) {
+        ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+        ctx.fillText(link.label.toUpperCase(), x, y);
+      }
+      y += labelPx * 1.35;
+      let urlPx = 0.027 * unit * scale;
+      ctx.font = font(700, urlPx);
+      const urlWidth = ctx.measureText(link.text).width;
+      if (urlWidth > rect.w) {
+        urlPx *= rect.w / urlWidth;
+        ctx.font = font(700, urlPx);
+      }
+      if (draw) {
+        ctx.fillStyle = '#8fb4ff';
+        ctx.fillText(link.text, x, y);
+      }
+      y += urlPx * 1.3 + 0.012 * unit * scale;
+    }
+    y += 0.006 * unit * scale;
+  }
+
+  const px = 0.0265 * unit * scale;
+  const indent = 0.032 * unit * scale;
+  ctx.font = font(500, px);
+  for (const bullet of page.bullets ?? []) {
+    const lines = wrapText(ctx, bullet, rect.w - indent);
+    if (draw) {
+      ctx.fillStyle = '#8fb4ff';
+      ctx.beginPath();
+      ctx.arc(x + indent * 0.3, y + px * 0.62, px * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(236, 242, 255, 0.92)';
+      lines.forEach((line, i) => ctx.fillText(line, x + indent, y + i * px * 1.32));
+    }
+    y += lines.length * px * 1.32 + 0.016 * unit * scale;
+  }
+  return y - rect.y;
+}
+
+function drawImageSlot(ctx, rect, page, unit) {
+  const entry = page.image ? loadImage(page.image) : null;
+  if (!entry) return;
+  const captionPx = 0.02 * unit;
+  const captionHeight = page.caption ? captionPx * 2 : 0;
+  const radius = 0.014 * unit;
+  if (!entry.ready) {
+    roundedRect(ctx, rect.x, rect.y, rect.w, rect.h - captionHeight, radius);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(190, 210, 255, 0.5)';
+    ctx.font = font(600, captionPx * 1.2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Loading image', rect.x + rect.w / 2, rect.y + (rect.h - captionHeight) / 2);
+    return;
+  }
+  const ratio = entry.img.naturalWidth / entry.img.naturalHeight;
+  let drawWidth = rect.w;
+  let drawHeight = drawWidth / ratio;
+  const maxHeight = rect.h - captionHeight;
+  if (drawHeight > maxHeight) {
+    drawHeight = maxHeight;
+    drawWidth = drawHeight * ratio;
+  }
+  const left = rect.x + (rect.w - drawWidth) / 2;
+  // The caption sits above the picture: the controller usually covers the lower right of the panel.
+  const groupTop = rect.y + (rect.h - (drawHeight + captionHeight)) / 2;
+  const top = groupTop + captionHeight;
+  ctx.save();
+  roundedRect(ctx, left, top, drawWidth, drawHeight, radius);
+  ctx.clip();
+  ctx.drawImage(entry.img, left, top, drawWidth, drawHeight);
+  ctx.restore();
+  roundedRect(ctx, left, top, drawWidth, drawHeight, radius);
+  ctx.lineWidth = Math.max(2, unit * 0.0016);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.stroke();
+  if (page.caption) {
+    ctx.fillStyle = 'rgba(190, 210, 255, 0.7)';
+    ctx.font = font(600, captionPx);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(page.caption, left, groupTop + captionPx * 0.1);
+  }
+}
+
+// One page of a project: text, image and the page counter. Drawn into a texture that covers everything
+// under the panel's header; the previous/next arrows are separate buttons that flank its page counter.
+function drawPage(ctx, w, h, layout, page, index, count, unit) {
+  const tall = layout.height > 1;
+  const gap = 0.04 * unit;
+  const footerHeight = PAGE_FOOTER * unit;
+  const bodyHeight = h - footerHeight;
+  let textRect;
+  let imageRect;
+  if (tall) {
+    const imageHeight = bodyHeight * 0.34;
+    imageRect = { x: 0, y: 0, w, h: imageHeight };
+    textRect = { x: 0, y: imageHeight + gap, w, h: bodyHeight - imageHeight - gap };
+  } else {
+    const textWidth = w * 0.47;
+    textRect = { x: 0, y: 0, w: textWidth, h: bodyHeight };
+    imageRect = { x: textWidth + gap, y: 0, w: w - textWidth - gap, h: bodyHeight };
+  }
+
+  // Shrink the type until the page fits its column; the clip is a last resort for very small screens.
+  const boost = tall ? 1.3 : 1;
+  let scale = boost;
+  while (scale > 0.55 && flowText(ctx, page, textRect, unit, scale, false) > textRect.h) scale -= 0.04;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(textRect.x - 4, textRect.y - 4, textRect.w + 8, textRect.h + 8);
+  ctx.clip();
+  flowText(ctx, page, textRect, unit, scale, true);
+  ctx.restore();
+  drawImageSlot(ctx, imageRect, page, unit);
+
+  // Footer: "2 / 6" and a dot per page, between the arrows.
+  const centerX = w / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(225, 235, 255, 0.82)';
+  ctx.font = font(700, 0.028 * unit);
+  spacedText(ctx, `${index + 1} / ${count}`, centerX, bodyHeight + footerHeight * 0.34, 0.002 * unit, 'center');
+  const pitch = 0.032 * unit;
+  const dotY = bodyHeight + footerHeight * 0.74;
+  for (let i = 0; i < count; i++) {
+    const x = centerX + (i - (count - 1) / 2) * pitch;
+    const active = i === index;
+    const dotWidth = active ? 0.026 * unit : 0.0125 * unit;
+    roundedRect(ctx, x - dotWidth / 2, dotY - 0.0062 * unit, dotWidth, 0.0124 * unit, 0.0062 * unit);
+    ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.3)';
+    ctx.fill();
+  }
+}
+
+function makePageTexture(boxWidth, boxHeight, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = Math.round((2048 * boxHeight) / boxWidth);
+  const context = canvas.getContext('2d');
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  const paint = () => {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    draw(context, canvas.width, canvas.height, canvas.width / boxWidth);
+    texture.needsUpdate = true;
+  };
+  paint();
+  return { texture, paint };
+}
+
+// What the panel shows. The first panel is the main menu; clicking Projects swaps in the projects panel,
+// and clicking a project with pages (project-data.js) swaps in that project's pages.
 const ICON_CYCLE = ['projects', 'skills', 'experience', 'about', 'contact', 'resume'];
 const PROJECT_CARDS = ICON_CYCLE.map((icon, index) => ({ id: `project-${index + 1}`, label: `Project 0${index + 1}`, icon }));
+Object.entries(PROJECT_DETAILS).forEach(([id, detail], index) => {
+  PROJECT_CARDS[index] = { id, label: detail.card.label, icon: detail.card.icon };
+});
 
 // ---- Scene ----------------------------------------------------------------------------------------
 
@@ -299,24 +613,72 @@ export async function createVRScene({ view, image, menu, onLost }) {
     menu: { title: 'JAYESH FATNANI', subtitle: 'PORTFOLIO', items: menuDefs },
     projects: { title: 'PROJECTS', subtitle: '', back: true, items: PROJECT_CARDS },
   };
+  for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
+    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [] };
+  }
   let items = [];
   let contentId = 'menu';
   let builtContent = '';
+  let pageIndex = 0; // which page of a project is showing
+  let pageDirection = 1; // which way the last page turn went, for the slide-in
+  let pageFade = 1; // 0 -> 1 after a page turn, so the new page eases in
+  let itemFade = 1; // the same for the buttons after the panel swaps between a list and a project
+  let pageMesh = null;
+  let pagePaint = null;
+  const isProject = id => Boolean(CONTENT[id]?.pages);
+  const pageStatus = document.createElement('p');
+  pageStatus.setAttribute('role', 'status');
+  pageStatus.setAttribute('aria-live', 'polite');
 
   // Swap what the panel offers, keeping the real (visually hidden) buttons in step for keyboards.
-  function applyContent(id) {
+  function applyContent(id, { fade = false } = {}) {
     contentId = id;
     builtContent = ''; // the panel meshes belong to the old items; rebuild on the next layout
+    pageIndex = 0;
+    pageDirection = 1;
+    pageFade = fade ? 0 : 1;
+    itemFade = fade ? 0 : 1;
     const content = CONTENT[id];
-    const defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
+    let defs;
+    if (content.pages) {
+      defs = [
+        { id: 'prev', label: 'Previous page', kind: 'arrow' },
+        { id: 'next', label: 'Next page', kind: 'arrow' },
+        { id: 'back', label: '‹  Projects', kind: 'back' },
+      ];
+    } else {
+      defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
+    }
     items = defs.map(def => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.id = def.id;
-      button.textContent = def.kind === 'back' ? 'Back' : def.label;
-      return { ...def, button, hover: 0, press: 0 };
+      button.textContent = def.kind === 'back' ? (content.pages ? 'Back to projects' : 'Back') : def.label;
+      return { ...def, button, hover: 0, press: 0, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
+    syncPageState();
+    // Fetch the project images as soon as Projects (or a project) shows, so pages open with them ready.
+    if (id !== 'menu') {
+      for (const detail of Object.values(PROJECT_DETAILS)) {
+        for (const page of detail.pages) if (page.image) loadImage(page.image);
+      }
+    }
+  }
+
+  // The arrows go dim at the first and last page; the hidden buttons say so too.
+  function syncPageState() {
+    const pages = CONTENT[contentId].pages;
+    if (!pages) return;
+    // The page itself is drawn into a texture, so screen readers get its words (and the page number) here.
+    const page = pages[pageIndex];
+    pageStatus.textContent = `${CONTENT[contentId].title}, page ${pageIndex + 1} of ${pages.length}. ${page.heading}. ${page.lead ?? ''} ${(page.links ?? []).map((link) => `${link.label}: ${link.text}.`).join(' ')} ${(page.bullets ?? []).join(' ')}`;
+    if (!pageStatus.isConnected) menu.append(pageStatus);
+    for (const item of items) {
+      if (item.id === 'prev') item.disabled = pageIndex <= 0;
+      if (item.id === 'next') item.disabled = pageIndex >= pages.length - 1;
+      if (item.kind === 'arrow') item.button.setAttribute('aria-disabled', String(item.disabled));
+    }
   }
 
   const scene = new Scene();
@@ -401,6 +763,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       }
     }
     panelParts = [];
+    pageMesh = null;
+    pagePaint = null;
     buttonRects.length = 0;
   }
 
@@ -425,6 +789,34 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelParts.push(background);
 
     const pad = 0.06;
+    if (content.pages) {
+      // The page area: everything under the header, down to just above the panel's bottom edge.
+      const boxWidth = layout.width - pad * 2;
+      const boxHeight = layout.height - layout.header - 0.008 - PAGE_BOTTOM;
+      const page = content.pages[pageIndex];
+      const { texture, paint } = makePageTexture(boxWidth, boxHeight, (ctx, w, h, unit) => {
+        drawPage(ctx, w, h, layout, page, pageIndex, content.pages.length, unit);
+      });
+      pageMesh = new Mesh(
+        new PlaneGeometry(boxWidth, boxHeight),
+        new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+      );
+      pageMesh.renderOrder = 1.5;
+      pageMesh.position.set(0, layout.height / 2 - layout.header - 0.008 - boxHeight / 2, 0.006);
+      pageMesh.userData.baseX = 0;
+      panelGroup.add(pageMesh);
+      panelParts.push(pageMesh);
+      pagePaint = paint;
+      // Images that were still loading repaint the page when they arrive.
+      if (page.image) {
+        const entry = loadImage(page.image);
+        if (!entry.ready) {
+          entry.promise.then(() => {
+            if (pageMesh && pagePaint === paint) paint();
+          });
+        }
+      }
+    }
     const gap = layout.columns === 3 ? 0.045 : 0.05;
     const gridWidth = layout.width - pad * 2;
     const gridHeight = layout.height - layout.header - pad * 0.8 - gap * 0.5;
@@ -448,6 +840,17 @@ export async function createVRScene({ view, image, menu, onLost }) {
         panelParts.push(mesh);
         return mesh;
       };
+      if (item.kind === 'arrow') {
+        // Previous / next flank the page counter at the bottom centre (the controller covers the corners).
+        const x = (item.id === 'next' ? 1 : -1) * 0.21;
+        const y = -layout.height / 2 + PAGE_BOTTOM + PAGE_FOOTER / 2;
+        item.idle = make(false, 2, ARROW_SIZE, ARROW_SIZE);
+        item.glow = make(true, 3, ARROW_SIZE, ARROW_SIZE);
+        item.base = new Vector3(x, y, 0.012);
+        item.rect = { x, y, w: ARROW_SIZE, h: ARROW_SIZE };
+        buttonRects.push(item.rect);
+        return;
+      }
       if (item.kind === 'back') {
         // The back pill sits in the header, right-aligned.
         const w = layout.width > 1 ? 0.25 : 0.22;
@@ -599,18 +1002,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const screenAspect = width / height;
     const lensWidth = (zoomed ? rects[1].rx / zoom.grow : rects[1].rx) * 2;
     // Projects content is laid out for the whole screen; the menu for the lens.
-    const wanted = contentId !== 'menu' ? (screenAspect > 1.05 ? 'wide' : 'tall') : (lensWidth < 280 ? 'tall' : 'wide');
+    const widePanel = contentId !== 'menu' ? screenAspect > 1.05 : lensWidth >= 280;
+    const wanted = `${isProject(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
     if (wanted !== layoutName || builtContent !== contentId) buildPanel(wanted);
 
-    // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to about
-    // 70% of the screen width so it is not oversized. `fit` converts screen-sized values into the
-    // (larger) zoomed viewport's units.
+    // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to fill about
+    // 90% of the screen height, always centred. `fit` converts screen-sized values into the (larger)
+    // zoomed viewport's units.
     const halfHeight = TAN_HALF_FOV * PANEL_DISTANCE;
     const fit = height / 2 / rects[1].ry;
-    const screenFit = Math.min((halfHeight * screenAspect * 2 * 0.7) / layout.width, (halfHeight * 2 * 0.74) / layout.height);
+    const screenFit = Math.min((halfHeight * screenAspect * 2 * 0.92) / layout.width, (halfHeight * 2 * 0.9) / layout.height);
     panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
     // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
-    const screenHand = screenAspect > 1 ? 0.85 : 0.6;
+    // On a phone, a project's pages are text; a smaller controller leaves more of them readable.
+    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) ? 0.42 : 0.6;
     handScale = 1 + (screenHand * fit - 1) * blend;
     model.scale.setScalar(tune.scale * handScale);
     const nudge = (0.03 * fit * blend);
@@ -619,7 +1024,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       HAND.y + (HAND.y * fit - HAND.y) * blend - nudge,
       HAND.z,
     );
-    panelBaseY = PANEL_Y + (layoutName === 'tall' ? 0.07 * (1 - blend) : 0);
+    panelBaseY = PANEL_Y;
 
     for (const [camera, sign] of [[leftEye, -1], [rightEye, 1]]) {
       const eye = sign * HALF_EYE * (1 - blend);
@@ -666,11 +1071,47 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   function itemAt(x, y) {
     const pad = 0.014;
-    return items.find(({ rect }) => Math.abs(x - rect.x) <= rect.w / 2 + pad && Math.abs(y - rect.y) <= rect.h / 2 + pad) ?? null;
+    return items.find(({ rect, disabled }) => !disabled && Math.abs(x - rect.x) <= rect.w / 2 + pad && Math.abs(y - rect.y) <= rect.h / 2 + pad) ?? null;
+  }
+
+  // Swap the panel between the Projects list and one project's pages. The glass stays; the words fade in.
+  function openContent(id) {
+    applyContent(id, { fade: !reducedMotion.matches });
+    hovered = null;
+    pressedItem = null;
+    pressTarget = 0;
+    focusedItem = null;
+    // Build the new items' rectangles first: focusing a button aims the ray at its rectangle.
+    if (running) layoutScene();
+    if (aimMode === 'keyboard') {
+      (items.find(item => item.id === 'next') ?? items[0])?.button.focus({ preventScroll: true });
+    }
+  }
+
+  function turnPage(step) {
+    const pages = CONTENT[contentId].pages;
+    if (!pages) return false;
+    const next = MathUtils.clamp(pageIndex + step, 0, pages.length - 1);
+    if (next === pageIndex) return true;
+    pageIndex = next;
+    pageDirection = step > 0 ? 1 : -1;
+    pageFade = reducedMotion.matches ? 1 : 0;
+    syncPageState();
+    hovered = null;
+    if (running) buildPanel(layoutName);
+    return true;
   }
 
   function select(item) {
-    if (stopping || !running) return;
+    if (stopping || !running || item.disabled) return;
+    if (isProject(contentId)) {
+      // Inside a project the arrows turn pages and Back returns to the list; none of it leaves the headset.
+      if (item.id === 'next') turnPage(1);
+      else if (item.id === 'prev') turnPage(-1);
+      else if (item.id === 'back') openContent('projects');
+      return;
+    }
+    if (isProject(item.id)) openContent(item.id);
     document.dispatchEvent(new CustomEvent('portfolio:menu-select', { detail: { id: item.id } }));
     item.button.dispatchEvent(new CustomEvent('vr-select', { bubbles: true }));
   }
@@ -821,12 +1262,30 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const onMenuKey = event => {
     const index = items.findIndex(entry => entry.button === event.target);
     if (index < 0) return;
+    if (isProject(contentId) && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      // Inside a project, Left and Right turn pages (the buttons are only a few, reached with Tab).
+      event.preventDefault();
+      turnPage(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: layout.columns, ArrowUp: -layout.columns }[event.key];
     if (!step) return;
     const next = items[index + step];
     if (!next) return; // let ArrowUp on the top row fall through to the global "leave" shortcut
     event.preventDefault();
     next.button.focus({ preventScroll: true });
+  };
+
+  const onPageKey = event => {
+    if (!isProject(contentId) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (menu.contains(event.target)) return; // the hidden buttons handle their own arrow keys
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      turnPage(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      turnPage(-1);
+    }
   };
 
   function updateHover() {
@@ -877,6 +1336,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     lastTime = now;
     time += dt;
     setPresence(stopping ? 0 : 1, dt);
+    pageFade = reducedMotion.matches ? 1 : Math.min(1, pageFade + dt / 0.32);
+    itemFade = reducedMotion.matches ? 1 : Math.min(1, itemFade + dt / 0.28);
 
     // Controller pose and aim
     const sway = reducedMotion.matches ? 0 : 1;
@@ -916,10 +1377,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
         mesh.position.set(item.base.x, item.base.y, item.base.z + lift);
         mesh.scale.setScalar(scale);
       }
-      item.idle.material.opacity = presence;
-      item.glow.material.opacity = presence * item.hover;
+      item.idle.material.opacity = presence * itemFade;
+      item.glow.material.opacity = presence * itemFade * item.hover;
     }
     panelParts[0].material.opacity = presence;
+    if (pageMesh) {
+      // A new page eases in, sliding a little in the direction of travel.
+      const eased = 1 - (1 - pageFade) ** 3;
+      pageMesh.material.opacity = presence * eased;
+      pageMesh.position.x = pageDirection * 0.05 * (1 - eased);
+    }
 
     // Ray + cursor dot
     rayVisible += (rayTarget - rayVisible) * (1 - Math.exp(-dt * 14));
@@ -1002,6 +1469,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     menu.addEventListener('focusout', onFocusOut);
     menu.addEventListener('click', onMenuClick);
     menu.addEventListener('keydown', onMenuKey);
+    addEventListener('keydown', onPageKey);
     resizeObserver.observe(image);
   }
 
@@ -1017,6 +1485,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     menu.removeEventListener('focusout', onFocusOut);
     menu.removeEventListener('click', onMenuClick);
     menu.removeEventListener('keydown', onMenuKey);
+    removeEventListener('keydown', onPageKey);
     resizeObserver.disconnect();
     clearTimeout(releaseTimer);
     clearTimeout(rayHoldTimer);
@@ -1085,12 +1554,21 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Swap what the panel says (e.g. 'menu' <-> 'projects') while it keeps running.
     setContent(id) {
       if (id === contentId || !CONTENT[id]) return;
+      // The zoom keeps asking for "projects"; that must not pull a visitor out of a project's pages.
+      if (id === 'projects' && isProject(contentId)) return;
       applyContent(id);
       hovered = null;
       focusedItem = null;
       pressedItem = null;
       pressTarget = 0;
       if (running) layoutScene();
+    },
+    // Escape, scroll up and a downward flick call this first: inside a project it goes back to the Projects
+    // list and returns true; anywhere else it does nothing and returns false.
+    stepBack() {
+      if (!running || stopping || !isProject(contentId)) return false;
+      openContent('projects');
+      return true;
     },
     // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.
     setZoom(state) {
