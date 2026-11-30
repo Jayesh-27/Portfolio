@@ -165,3 +165,7 @@ body { touch-action: pan-x pinch-zoom; }
   .reveal, .ready .portrait > .still { transition: none; }
   .ready .hardware-group li { animation: none; }
 }
+
+/* While Projects zooms, the real artwork is scaled (inline transform); the canvas above it is not, so it stays sharp. */
+.projects-hint { position: fixed; z-index: 9; left: 0; right: 0; bottom: 6vh; text-align: center; font: 500 14px "Helvetica Neue", Arial, sans-serif; color: #ffffffb8; letter-spacing: .04em; pointer-events: none; }
+.projects-hint[hidden] { display: none; }

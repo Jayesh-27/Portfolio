@@ -1,5 +1,6 @@
 import { lensAlignment } from './lens-geometry.js';
 import { createMenuFallback } from './vr-menu-fallback.js';
+import { createProjectPage } from './project-page.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -144,9 +145,20 @@ export function setupHeadsetView(introFinished) {
   let scene = 'hero';
   let lastWheel = -Infinity;
   let wheelStartedDuringIntro = false;
+  let wheelGestureHandled = false;
   let touchStart;
   const menu = document.querySelector('.vr-menu');
   const flatMenu = createMenuFallback({ view, image, menu });
+  // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way.
+  const project = createProjectPage({
+    view,
+    image,
+    onZoom(state) {
+      if (!vr) return;
+      vr.setZoom(state);
+      vr.setContent(state && state.progress >= 0.4 ? 'projects' : 'menu');
+    },
+  });
   let vr = null;
   let vrSettled = false;
   introFinished.then(() => { heroReady = true; });
@@ -216,6 +228,7 @@ export function setupHeadsetView(introFinished) {
     vr = null;
     vrSettled = true;
     if (scene === 'headset') showMenu();
+    else if (scene === 'projects') project.setHint(true);
   }
 
   async function hideMenu() {
@@ -224,7 +237,36 @@ export function setupHeadsetView(introFinished) {
     menu.hidden = true;
   }
 
+  // Projects: the camera zooms into the right lens. The 3D menu (panel and controller) stays and zooms
+  // with it; only its words change. Without the 3D menu, the flat one hides and a hint shows instead.
+  async function openProject() {
+    if (scene !== 'headset') return;
+    scene = 'opening';
+    if (!vr) await hideMenu();
+    if (reducedMotion.matches) project.show();
+    else await project.play(false);
+    scene = 'projects';
+    project.setHint(!vr);
+  }
+
+  async function closeProject() {
+    if (scene !== 'projects') return;
+    scene = 'closing';
+    project.setHint(false);
+    if (reducedMotion.matches) project.hide();
+    else await project.play(true);
+    scene = 'headset';
+    view.focus({ preventScroll: true });
+    showMenu();
+  }
+
+  document.addEventListener('portfolio:menu-select', event => {
+    if (event.detail?.id === 'projects') openProject();
+    else if (event.detail?.id === 'back') closeProject();
+  });
+
   async function exit() {
+    if (scene === 'projects') return closeProject();
     if (scene !== 'headset') return;
     scene = 'leaving';
     await hideMenu();
@@ -243,9 +285,16 @@ export function setupHeadsetView(introFinished) {
   addEventListener('wheel', event => {
     if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     // Trackpad momentum from a gesture that started during the intro is still part of that gesture.
-    if (event.timeStamp - lastWheel > 160) wheelStartedDuringIntro = !heroReady;
+    if (event.timeStamp - lastWheel > 160) {
+      wheelStartedDuringIntro = !heroReady;
+      wheelGestureHandled = false;
+    }
     lastWheel = event.timeStamp;
     if (wheelStartedDuringIntro) return;
+    // One scroll gesture (momentum included) triggers at most one step, so closing Projects can't
+    // also leave the headset.
+    if (wheelGestureHandled) return;
+    wheelGestureHandled = true;
     if (event.deltaY > 0) enter();
     else exit();
   }, { passive: true });
@@ -266,7 +315,7 @@ export function setupHeadsetView(introFinished) {
     if (!start || end.identifier !== start.identifier) return;
     const dx = start.clientX - end.clientX;
     const dy = start.clientY - end.clientY;
-    if (scene === 'headset') {
+    if (scene === 'headset' || scene === 'projects') {
       // Inside the headset a press-and-drag aims the controller, so only a quick downward flick leaves.
       const elapsed = Math.max(1, event.timeStamp - start.time);
       const flick = dy < -70 && Math.abs(dy) > Math.abs(dx) * 1.5 && elapsed < 220 && -dy / elapsed > 0.6;
@@ -284,7 +333,7 @@ export function setupHeadsetView(introFinished) {
     if (forward && heroReady && scene === 'hero') {
       event.preventDefault();
       enter();
-    } else if (back && scene === 'headset') {
+    } else if (back && (scene === 'headset' || scene === 'projects')) {
       event.preventDefault();
       exit();
     }

@@ -1,5 +1,7 @@
 import {
+  AddEquation,
   CanvasTexture,
+  CustomBlending,
   CylinderGeometry,
   DirectionalLight,
   Euler,
@@ -9,18 +11,22 @@ import {
   Mesh,
   MeshBasicMaterial,
   NoColorSpace,
+  OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
   Quaternion,
   Scene,
+  Shape,
+  ShapeGeometry,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
+  ZeroFactor,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { lensClipPath, lensRects } from './lens-geometry.js';
+import { LENS, lensRects } from './lens-geometry.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -84,7 +90,7 @@ function spacedText(ctx, text, x, y, spacing, align = 'left') {
   }
 }
 
-function drawPanel(ctx, w, h, layout) {
+function drawPanel(ctx, w, h, layout, content) {
   const radius = h * (layout.height > 1 ? 0.05 : 0.075);
   roundedRect(ctx, 3, 3, w - 6, h - 6, radius);
   const body = ctx.createLinearGradient(0, 0, 0, h);
@@ -110,11 +116,11 @@ function drawPanel(ctx, w, h, layout) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${headerHeight * 0.30}px ${FONT}`;
-  spacedText(ctx, 'JAYESH FATNANI', pad, headerHeight * 0.55, headerHeight * 0.05);
-  if (layout.width > 1) {
+  spacedText(ctx, content.title, pad, headerHeight * 0.55, headerHeight * 0.05);
+  if (layout.width > 1 && content.subtitle) {
     ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
     ctx.font = `600 ${headerHeight * 0.24}px ${FONT}`;
-    spacedText(ctx, 'PORTFOLIO', w - pad, headerHeight * 0.55, headerHeight * 0.04, 'right');
+    spacedText(ctx, content.subtitle, w - pad, headerHeight * 0.55, headerHeight * 0.04, 'right');
   }
   ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.fillRect(pad, headerHeight * 0.98, w - pad * 2, 2);
@@ -188,8 +194,9 @@ const ICONS = {
   },
 };
 
-function drawButton(ctx, w, h, { id, label }, hovered) {
-  const radius = Math.min(w, h) * 0.2;
+function drawButton(ctx, w, h, { id, icon, label, kind }, hovered) {
+  const compact = kind === 'back';
+  const radius = compact ? h / 2 : Math.min(w, h) * 0.2;
   const inset = hovered ? 4 : 3;
   ctx.save();
   if (hovered) {
@@ -205,6 +212,14 @@ function drawButton(ctx, w, h, { id, label }, hovered) {
   ctx.strokeStyle = hovered ? 'rgba(176, 208, 255, 0.98)' : 'rgba(255, 255, 255, 0.15)';
   ctx.stroke();
 
+  if (compact) {
+    ctx.fillStyle = hovered ? '#ffffff' : 'rgba(240, 245, 255, 0.92)';
+    ctx.font = `700 ${h * 0.4}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, w / 2, h * 0.53);
+    return;
+  }
   const iconSize = Math.min(w, h) * 0.17;
   ctx.save();
   ctx.translate(w / 2, h * 0.40);
@@ -213,7 +228,7 @@ function drawButton(ctx, w, h, { id, label }, hovered) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = hovered ? '#ffffff' : 'rgba(235, 242, 255, 0.86)';
-  ICONS[id]?.(ctx);
+  ICONS[icon ?? id]?.(ctx);
   ctx.restore();
 
   let size = h * 0.14;
@@ -253,6 +268,10 @@ function makeCursorTexture() {
   });
 }
 
+// What the panel shows. The first panel is the main menu; clicking Projects swaps in the projects panel.
+const ICON_CYCLE = ['projects', 'skills', 'experience', 'about', 'contact', 'resume'];
+const PROJECT_CARDS = ICON_CYCLE.map((icon, index) => ({ id: `project-${index + 1}`, label: `Project 0${index + 1}`, icon }));
+
 // ---- Scene ----------------------------------------------------------------------------------------
 
 export async function createVRScene({ view, image, menu, onLost }) {
@@ -275,13 +294,30 @@ export async function createVRScene({ view, image, menu, onLost }) {
   view.append(canvas);
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const items = [...menu.querySelectorAll('button[data-id]')].map(button => ({
-    id: button.dataset.id,
-    label: button.textContent.trim(),
-    button,
-    hover: 0,
-    press: 0,
-  }));
+  const menuDefs = [...menu.querySelectorAll('button[data-id]')].map(button => ({ id: button.dataset.id, label: button.textContent.trim() }));
+  const CONTENT = {
+    menu: { title: 'JAYESH FATNANI', subtitle: 'PORTFOLIO', items: menuDefs },
+    projects: { title: 'PROJECTS', subtitle: '', back: true, items: PROJECT_CARDS },
+  };
+  let items = [];
+  let contentId = 'menu';
+  let builtContent = '';
+
+  // Swap what the panel offers, keeping the real (visually hidden) buttons in step for keyboards.
+  function applyContent(id) {
+    contentId = id;
+    builtContent = ''; // the panel meshes belong to the old items; rebuild on the next layout
+    const content = CONTENT[id];
+    const defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
+    items = defs.map(def => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.id = def.id;
+      button.textContent = def.kind === 'back' ? 'Back' : def.label;
+      return { ...def, button, hover: 0, press: 0 };
+    });
+    menu.replaceChildren(...items.map(item => item.button));
+  }
 
   const scene = new Scene();
   const environment = new PMREMGenerator(renderer);
@@ -296,6 +332,47 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   const leftEye = new PerspectiveCamera(FOV, 1.2, 0.05, 20);
   const rightEye = new PerspectiveCamera(FOV, 1.2, 0.05, 20);
+
+  // The lens shape is cut out in WebGL, not with a CSS clip-path: while the lens zooms, an animated CSS
+  // path would be re-rasterised every frame. This erases everything outside the lens (a superellipse
+  // that touches its viewport's edges), so the mask is the same for every eye and every zoom.
+  const maskScene = new Scene();
+  const maskCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  {
+    const exponent = 2 / LENS.power;
+    const steps = 128;
+    const hole = new Shape();
+    for (let i = 0; i < steps; i++) {
+      const angle = (i / steps) * Math.PI * 2;
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      const x = Math.sign(c) * Math.abs(c) ** exponent;
+      const y = Math.sign(s) * Math.abs(s) ** exponent;
+      if (i) hole.lineTo(x, y);
+      else hole.moveTo(x, y);
+    }
+    const ring = new Shape();
+    ring.moveTo(-1.02, -1.02);
+    ring.lineTo(1.02, -1.02);
+    ring.lineTo(1.02, 1.02);
+    ring.lineTo(-1.02, 1.02);
+    ring.holes.push(hole);
+    const eraser = new Mesh(
+      new ShapeGeometry(ring),
+      new MeshBasicMaterial({
+        blending: CustomBlending,
+        blendEquation: AddEquation,
+        blendSrc: ZeroFactor,
+        blendDst: ZeroFactor,
+        blendSrcAlpha: ZeroFactor,
+        blendDstAlpha: ZeroFactor,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    eraser.frustumCulled = false;
+    maskScene.add(eraser);
+  }
 
   // -- Panel
   const panelGroup = new Group();
@@ -330,13 +407,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function buildPanel(name) {
     disposePanel();
     layoutName = name;
+    builtContent = contentId;
+    const content = CONTENT[contentId];
     layout = LAYOUTS[name];
-    panelBaseY = PANEL_Y + (name === 'tall' ? 0.07 : 0);
     const baseWidth = 1024;
     const background = new Mesh(
       new PlaneGeometry(layout.width, layout.height),
       new MeshBasicMaterial({
-        map: makeTexture(baseWidth, baseWidth * layout.height / layout.width, (ctx, w, h) => drawPanel(ctx, w, h, layout)),
+        map: makeTexture(baseWidth, baseWidth * layout.height / layout.width, (ctx, w, h) => drawPanel(ctx, w, h, layout, content)),
         transparent: true,
         depthWrite: false,
       }),
@@ -353,18 +431,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const buttonWidth = (gridWidth - gap * (layout.columns - 1)) / layout.columns;
     const buttonHeight = (gridHeight - gap * (layout.rows - 1)) / layout.rows;
     const top = layout.height / 2 - layout.header - gap * 0.5;
-    items.forEach((item, index) => {
-      const column = index % layout.columns;
-      const row = Math.floor(index / layout.columns);
-      const x = -layout.width / 2 + pad + buttonWidth / 2 + column * (buttonWidth + gap);
-      const y = top - buttonHeight / 2 - row * (buttonHeight + gap);
-      const textureWidth = 320;
-      const textureHeight = textureWidth * buttonHeight / buttonWidth;
-      const make = (hovered, order) => {
+    let cardIndex = 0;
+    items.forEach(item => {
+      const make = (hovered, order, width, height) => {
+        const textureWidth = 320;
         const mesh = new Mesh(
-          new PlaneGeometry(buttonWidth, buttonHeight),
+          new PlaneGeometry(width, height),
           new MeshBasicMaterial({
-            map: makeTexture(textureWidth, textureHeight, (ctx, w, h) => drawButton(ctx, w, h, item, hovered)),
+            map: makeTexture(textureWidth, textureWidth * height / width, (ctx, w, h) => drawButton(ctx, w, h, item, hovered)),
             transparent: true,
             depthWrite: false,
           }),
@@ -374,8 +448,26 @@ export async function createVRScene({ view, image, menu, onLost }) {
         panelParts.push(mesh);
         return mesh;
       };
-      item.idle = make(false, 2);
-      item.glow = make(true, 3);
+      if (item.kind === 'back') {
+        // The back pill sits in the header, right-aligned.
+        const w = layout.width > 1 ? 0.25 : 0.22;
+        const h = 0.085;
+        const x = layout.width / 2 - pad - w / 2;
+        const y = layout.height / 2 - layout.header * 0.55;
+        item.idle = make(false, 2, w, h);
+        item.glow = make(true, 3, w, h);
+        item.base = new Vector3(x, y, 0.012);
+        item.rect = { x, y, w, h };
+        buttonRects.push(item.rect);
+        return;
+      }
+      const index = cardIndex++;
+      const column = index % layout.columns;
+      const row = Math.floor(index / layout.columns);
+      const x = -layout.width / 2 + pad + buttonWidth / 2 + column * (buttonWidth + gap);
+      const y = top - buttonHeight / 2 - row * (buttonHeight + gap);
+      item.idle = make(false, 2, buttonWidth, buttonHeight);
+      item.glow = make(true, 3, buttonWidth, buttonHeight);
       item.base = new Vector3(x, y, 0.012);
       item.rect = { x, y, w: buttonWidth, h: buttonHeight };
       buttonRects.push(item.rect);
@@ -471,6 +563,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const end = new Vector3();
   const eyeViews = [[leftEye, 0], [rightEye, 1]];
   let inBridge = false;
+  // The Projects zoom: { u: 0..1 how far the right lens has grown, grow, rects: both lenses as they are now }.
+  // Null while the headset is at rest. Supplied by project-page.js, which also zooms the artwork.
+  let zoom = null;
+  let coverScreen = false; // the zoomed lens fills the whole screen, so no lens shape to cut
+  let viewAspect = 1.2;
+  let panelFit = 1;
+  let handScale = 1;
+  const handBase = new Vector3().copy(HAND);
   let lost = false;
   let failsafe = 0;
   let sizeKey = '';
@@ -479,27 +579,55 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let rayHoldTimer = 0;
 
   function layoutScene() {
-    rects = lensRects(image);
     const width = innerWidth;
     const height = innerHeight;
     const ratio = Math.min(devicePixelRatio, 2);
-    const key = `${width}x${height}@${ratio}`;
-    if (key !== sizeKey) {
+    const sizeChanged = `${width}x${height}@${ratio}` !== sizeKey;
+    if (sizeChanged) {
       // Resizing clears the canvas, so only do it when something actually changed.
-      sizeKey = key;
+      sizeKey = `${width}x${height}@${ratio}`;
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
     }
-    canvas.style.clipPath = lensClipPath(rects);
-    const wanted = rects[0].rx * 2 < 280 ? 'tall' : 'wide';
-    if (wanted !== layoutName) buildPanel(wanted);
-    const aspect = rects[0].rx / rects[0].ry;
+    // While Projects zooms, the lenses are the artwork's lenses as they currently are on screen; the
+    // render viewports and clip shapes follow them, so the panel and controller zoom with the lens.
+    const zoomed = Boolean(zoom) && zoom.u > 0;
+    const blend = zoomed ? zoom.u : 0;
+    rects = zoomed ? zoom.rects : lensRects(image);
+    coverScreen = zoomed && zoom.u >= 1;
+    viewAspect = rects[1].rx / rects[1].ry;
+    const screenAspect = width / height;
+    const lensWidth = (zoomed ? rects[1].rx / zoom.grow : rects[1].rx) * 2;
+    // Projects content is laid out for the whole screen; the menu for the lens.
+    const wanted = contentId !== 'menu' ? (screenAspect > 1.05 ? 'wide' : 'tall') : (lensWidth < 280 ? 'tall' : 'wide');
+    if (wanted !== layoutName || builtContent !== contentId) buildPanel(wanted);
+
+    // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to about
+    // 70% of the screen width so it is not oversized. `fit` converts screen-sized values into the
+    // (larger) zoomed viewport's units.
+    const halfHeight = TAN_HALF_FOV * PANEL_DISTANCE;
+    const fit = height / 2 / rects[1].ry;
+    const screenFit = Math.min((halfHeight * screenAspect * 2 * 0.7) / layout.width, (halfHeight * 2 * 0.74) / layout.height);
+    panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
+    // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
+    const screenHand = screenAspect > 1 ? 0.85 : 0.6;
+    handScale = 1 + (screenHand * fit - 1) * blend;
+    model.scale.setScalar(tune.scale * handScale);
+    const nudge = (0.03 * fit * blend);
+    handBase.set(
+      HAND.x + ((HAND.x * screenAspect / 1.2) * fit - HAND.x) * blend + nudge * width / height,
+      HAND.y + (HAND.y * fit - HAND.y) * blend - nudge,
+      HAND.z,
+    );
+    panelBaseY = PANEL_Y + (layoutName === 'tall' ? 0.07 * (1 - blend) : 0);
+
     for (const [camera, sign] of [[leftEye, -1], [rightEye, 1]]) {
-      camera.aspect = aspect;
-      camera.position.set(sign * HALF_EYE, 0, 0);
+      const eye = sign * HALF_EYE * (1 - blend);
+      camera.aspect = viewAspect;
+      camera.position.set(eye, 0, 0);
       camera.updateProjectionMatrix();
       // Off-axis shear: both eyes agree on the panel plane, so only nearer things shift between lenses.
-      camera.projectionMatrix.elements[8] = -camera.projectionMatrix.elements[0] * (sign * HALF_EYE) / PANEL_DISTANCE;
+      camera.projectionMatrix.elements[8] = -camera.projectionMatrix.elements[0] * eye / PANEL_DISTANCE;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
   }
@@ -513,6 +641,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pointer.known = true;
     if (!rects.length) return;
     const [a, b] = rects;
+    if (zoom && zoom.u > 0) {
+      // Zooming into the right lens: it is the only view that matters.
+      inBridge = false;
+      aim.u = MathUtils.clamp((x - b.cx) / b.rx, -1.15, 1.15);
+      aim.v = MathUtils.clamp(-(y - b.cy) / b.ry, -1.15, 1.15);
+      return;
+    }
     const aRight = a.cx + a.rx;
     const bLeft = b.cx - b.rx;
     let u;
@@ -525,8 +660,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   }
 
   function aimAtItem(item) {
-    aim.u = item.rect.x / (TAN_HALF_FOV * PANEL_DISTANCE * (rects[0].rx / rects[0].ry));
-    aim.v = (item.rect.y + panelBaseY) / (TAN_HALF_FOV * PANEL_DISTANCE);
+    aim.u = (item.rect.x * panelFit) / (TAN_HALF_FOV * PANEL_DISTANCE * viewAspect);
+    aim.v = (item.rect.y * panelFit + panelBaseY) / (TAN_HALF_FOV * PANEL_DISTANCE);
   }
 
   function itemAt(x, y) {
@@ -697,8 +832,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function updateHover() {
     // Intent follows the pointer immediately; the controller and ray catch up a moment later.
     const half = TAN_HALF_FOV * PANEL_DISTANCE;
-    const ratio = rects.length ? rects[0].rx / rects[0].ry : 1.2;
-    aimPoint.set(aim.u * half * ratio, aim.v * half, -PANEL_DISTANCE);
+    aimPoint.set(aim.u * half * viewAspect, aim.v * half, -PANEL_DISTANCE);
     panelGroup.updateMatrixWorld(true);
     inverse.copy(panelGroup.matrixWorld).invert();
     localTip.copy(tip).applyMatrix4(inverse);
@@ -724,7 +858,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   function updateTip() {
     // Controller sits at the hand position; the tip follows its orientation.
-    tip.copy(RAY_ORIGIN).multiplyScalar(tune.scale).applyQuaternion(handRotation).add(hand.position);
+    tip.copy(RAY_ORIGIN).multiplyScalar(tune.scale * handScale).applyQuaternion(handRotation).add(hand.position);
   }
 
   function frame(now) {
@@ -747,13 +881,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Controller pose and aim
     const sway = reducedMotion.matches ? 0 : 1;
     const slide = (1 - presence) ** 2;
-    hand.position.set(HAND.x + 0.35 * slide, HAND.y - 0.32 * slide + Math.sin(time * 1.3) * 0.004 * sway, HAND.z + 0.1 * slide);
+    hand.position.set(handBase.x + 0.35 * slide, handBase.y - 0.32 * slide + Math.sin(time * 1.3) * 0.004 * sway, handBase.z + 0.1 * slide);
     updateTip();
     updateHover();
 
     const half = TAN_HALF_FOV * PANEL_DISTANCE;
-    const ratio = rects[0].rx / rects[0].ry;
-    aimPoint.set(aim.u * half * ratio, aim.v * half, -PANEL_DISTANCE);
+    aimPoint.set(aim.u * half * viewAspect, aim.v * half, -PANEL_DISTANCE);
     direction.copy(aimPoint).sub(tip).normalize();
     targetRotation.setFromUnitVectors(RAY_DIRECTION, direction);
     handRotation.slerp(targetRotation, 1 - Math.exp(-dt * 18));
@@ -772,7 +905,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelGroup.rotation.y = -aim.u * 0.035;
     panelGroup.rotation.x = aim.v * 0.025;
     panelGroup.position.y = panelBaseY + Math.sin(time * 0.9) * 0.006 * sway;
-    panelGroup.scale.setScalar(0.94 + 0.06 * presence);
+    panelGroup.scale.setScalar(panelFit * (0.94 + 0.06 * presence));
     for (const item of items) {
       const goal = hovered === item ? 1 : 0;
       item.hover += (goal - item.hover) * (1 - Math.exp(-dt * 16));
@@ -813,8 +946,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const height = innerHeight;
     for (const [camera, index] of eyeViews) {
       const rect = rects[index];
+      // A lens that has zoomed off the screen needs no picture.
+      if (rect.cx + rect.rx < 0 || rect.cx - rect.rx > innerWidth || rect.cy + rect.ry < 0 || rect.cy - rect.ry > height) continue;
       renderer.setViewport(rect.cx - rect.rx, height - (rect.cy + rect.ry), rect.rx * 2, rect.ry * 2);
       renderer.render(scene, camera);
+      if (!coverScreen) renderer.render(maskScene, maskCamera);
     }
 
     if (stopping && presence === 0) finishStop();
@@ -828,13 +964,22 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (wasRunning) onLost?.();
   }
 
+  function placeHost() {
+    if (canvas.parentElement !== view) view.append(canvas);
+    view.classList.add('vr-live');
+  }
+
+  function restoreHost() {
+    view.classList.remove('vr-live');
+  }
+
   function finishStop() {
     clearTimeout(failsafe);
     cancelAnimationFrame(frameId);
     running = false;
     stopping = false;
     canvas.hidden = true;
-    view.classList.remove('vr-live');
+    restoreHost();
     removeListeners();
     endTouchAim();
     const resolve = stopResolve;
@@ -879,6 +1024,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     touch = null;
   }
 
+  applyContent('menu');
   buildPanel('wide');
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
@@ -895,7 +1041,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   return {
     canvas,
-    start() {
+    start(options = {}) {
       if (lost) throw new Error('WebGL context lost');
       if (running && !stopping) return;
       if (stopping) {
@@ -908,7 +1054,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
       }
       try {
         // Everything that can throw happens before the loop and listeners exist.
+        applyContent(options.content ?? 'menu');
         canvas.hidden = false;
+        placeHost();
         sizeKey = '';
         layoutScene();
         renderer.compile(scene, leftEye);
@@ -930,10 +1078,26 @@ export async function createVRScene({ view, image, menu, onLost }) {
       aimMode = 'mouse';
       // Touch screens only show the ray while the finger is held.
       rayTarget = matchMedia('(hover: none)').matches ? 0 : 1;
-      view.classList.add('vr-live');
       if (pointer.known && rayTarget) setAimFromPointer(pointer.x, pointer.y);
       addListeners();
       frameId = requestAnimationFrame(frame);
+    },
+    // Swap what the panel says (e.g. 'menu' <-> 'projects') while it keeps running.
+    setContent(id) {
+      if (id === contentId || !CONTENT[id]) return;
+      applyContent(id);
+      hovered = null;
+      focusedItem = null;
+      pressedItem = null;
+      pressTarget = 0;
+      if (running) layoutScene();
+    },
+    // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.
+    setZoom(state) {
+      zoom = state;
+      if (!running) return;
+      layoutScene();
+      if (aimMode === 'mouse' && pointer.known && rayTarget) setAimFromPointer(pointer.x, pointer.y);
     },
     stop() {
       if (!running) return Promise.resolve();

@@ -1,0 +1,27 @@
+# CLAUDE.md
+
+Guidance for Claude Code in `C:\Claude\Portfolio` (Jayesh Fatnani's XR portfolio: vanilla JS, Vite 6, three.js 0.170).
+
+**Read `AGENTS.md` first.** It has the architecture (hero intro, Quest 3 POV, the stereo VR menu, the Projects zoom), the state of the work, the verification checklist, and the working rules. Keep it current whenever behaviour changes.
+
+## Rules that always apply
+
+- Commit finished work locally (end commits with the `Co-Authored-By` line the harness gives you). Never `git push`, never touch the remote, never open PRs.
+- Be honest: no invented experience or projects. Don't mention ASP.NET Core or the WebGL multiplayer shooter, and don't showcase VRATS. Placeholder content stays obviously placeholder until the owner supplies real project details.
+- Keep the glass cursor feel, the paper look, and the intro timings when touching other parts.
+- Keep entering and leaving the headset working with no console errors, including with WebGL off.
+
+## Commands
+
+```bash
+npm ci
+npm run dev       # Vite; .claude/launch.json has the "portfolio" preview entry (port 5174)
+npm run build
+```
+
+## Where things are
+
+- `src/headset-view.js`: scene state machine (`hero | entering | headset | opening | projects | closing | leaving`), scroll/touch/keyboard exit, menu lifecycle.
+- `src/vr-scene.js`: the 3D menu (two lens viewports, controller, panel, `CONTENT`, `setContent`, `setZoom`).
+- `src/project-page.js`: the Projects zoom of the real artwork; feeds `vr.setZoom`.
+- `src/lens-geometry.js`: lens constants and placement maths. `src/vr-menu-fallback.js`: flat DOM fallback.

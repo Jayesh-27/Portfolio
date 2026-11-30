@@ -23,19 +23,32 @@
 
 ## VR menu
 
-- After the Quest 3 turn completes, `src/headset-view.js` starts `src/vr-scene.js` (loaded in the background once the intro ends, so entry never waits on it). `src/lens-geometry.js` is the single source for the lens centers and ellipse sizes in the POV artwork's pixel space. The headset hand-off, the menu viewports, and the clip shape all read it.
-- `vr-scene.js` renders one three.js scene twice, one view per lens, with off-axis cameras that agree on the panel plane (true stereo; only nearer things, such as the controller, shift between lenses). The canvas is clipped to the two lens shapes and sits over the flat POV image, which stays as the scenery.
+- After the Quest 3 turn completes, `src/headset-view.js` starts `src/vr-scene.js` (loaded in the background once the intro ends, so entry never waits on it). `src/lens-geometry.js` is the single source for the lens centers and ellipse sizes in the POV artwork's pixel space. The headset hand-off, the menu viewports, and the lens mask all read it.
+- `vr-scene.js` renders one three.js scene twice, one view per lens, with off-axis cameras that agree on the panel plane (true stereo; only nearer things, such as the controller, shift between lenses). The lens shape is cut out in WebGL (a static ring-shaped eraser mesh with zero blending drawn after each eye), not with a CSS `clip-path`: an animated `path()` clip was re-rasterised every frame and made the Projects zoom laggy. The canvas sits over the flat POV image, which stays as the scenery.
 - The Quest 3 Touch Plus right controller is `public/models/quest-3-touch-plus-right.glb` (MIT, credit in `quest-3-touch-plus-credit.txt`). The pointer aims it. The ray runs from its tip to the panel, and the trigger node animates between its `_min` and `_max` nodes on press.
 - The six buttons (Projects, About, Skills, Experience, Contact, Resume) are real `<button data-id>` elements in `.vr-menu`, hidden visually. The 3D panel reads its labels from them, so keyboard (Tab and arrows) and screen readers work. Selecting one dispatches `portfolio:menu-select` on `document` with `detail.id`. Nothing else happens yet.
 - Mouse mapping is direct inside a lens, so the ray ends under the pointer. Across the nose bridge it sweeps from one lens edge to the other so the aim never jumps. Touch: press and hold to aim, tap to click, quick downward flick to leave. Escape and scroll-up also leave.
 - Panels use a 3 x 2 grid, or 2 x 3 when a lens is under 280 CSS px wide. If the module or WebGL fails, `src/vr-menu-fallback.js` shows the same buttons as a flat panel in each lens. Entering and leaving must still work with no console errors.
+- Clicking Projects (prototype) runs `src/project-page.js`: the real POV artwork is scaled (no second copy, no overlay, no blur, so brightness and sharpness do not change) until the right lens fills the screen. Every frame it hands the zoom to `vr.setZoom()`, so the panel and controller zoom with the lens: the render viewports follow the lenses (and the eraser mask goes with them). The panel zooms with the lens and gently settles to about 70% of the screen width (it only ever shrinks relative to the lens), and the controller eases to a fixed on-screen size, nudged a little right and down. Part-way (progress 0.4) `vr.setContent('projects')` swaps only the words: title `PROJECTS`, a Back pill, six placeholder cards. The 3D scene never stops. Back, Escape, scroll up, or a downward flick plays it in reverse. Content definitions (`CONTENT`) live in `vr-scene.js`; the hidden `.vr-menu` buttons are rebuilt to match. Scene states in `headset-view.js` are `headset -> opening -> projects -> closing -> headset`. The other five buttons still only fire `portfolio:menu-select`. To check mid-zoom frames in the preview, replace `requestAnimationFrame` and `performance.now` with a manual clock and step it, because screenshots pause animation.
 - To tune the controller, the numbers are at the top of `vr-scene.js`: `HAND`, `tune.scale`, `CONTROLLER_TILT`, and `RAY_ORIGIN`. The scene needs the browser pane visible, because hidden panes pause `requestAnimationFrame`.
+
+## State and next steps
+
+- Done and committed locally: the stereo VR menu, controller, touch/keyboard/fallback paths, and the Projects zoom with the panel and controller kept live (only the words change, with a Back pill).
+- The six Project cards are placeholders (`Project 01` to `06`). The owner said the real projects come later. Do not invent project names, claims, or experience. About, Skills, Experience, Contact, and Resume still only fire `portfolio:menu-select`. A new panel is mostly a new entry in `CONTENT` in `vr-scene.js` plus a handler in `headset-view.js`.
+- Performance notes: per-frame CPU for the zoom is under 1 ms (measured). Avoid anything that changes a CSS clip-path, mask, or filter every frame, and avoid `will-change` on the zoomed artwork (it blurs it). Keep the artwork's own transform as the only DOM change during the zoom.
+
+## Working rules
+
+- Commit finished changes locally with a clear message. Never push, never touch the remote, never open PRs unless the owner says so.
+- Never invent experience or project facts. Do not mention ASP.NET Core or the WebGL multiplayer shooter, and do not showcase VRATS.
+- The preview pane pauses `requestAnimationFrame` when it is not visible. To inspect frames mid-animation, replace `requestAnimationFrame` and `performance.now` with a manual clock (fake time plus a queue you step), call `mcp__ccd_view__show_pane` with `preview` first, and wait for the pane to paint. Click the 3D buttons only after a pointer move so the ray has settled.
 
 ## Verification
 
 - For intro or cursor changes, check the video-to-still transition, name layering, trail decay at rest, and all three eyewear reveals in a browser.
 - For POV changes, check that early scroll is ignored, both lenses align on entry, and scrolling up reverses the same motion and restores the floating Quest 3. Check desktop, mobile, reduced motion, and the rendered fallback with WebGL disabled.
-- For the VR menu, check hover and press on all six buttons, click selection, crossing the nose bridge without an aim jump, touch hold then tap, a slow drag that must not exit, a fast flick that exits, Escape and scroll-up exits, re-entering after an exit, the 2 x 3 layout at a phone width, reduced motion, and WebGL off (flat fallback, no console errors).
+- For the VR menu, check hover and press on all six buttons, click selection, crossing the nose bridge without an aim jump, touch hold then tap, a slow drag that must not exit, Projects zoom (panel and controller stay, only the text swaps, no brightness change, no lag) and Back, a fast flick that exits, Escape and scroll-up exits, re-entering after an exit, the 2 x 3 layout at a phone width, reduced motion, and WebGL off (flat fallback, no console errors).
 
 ## Backups
 
