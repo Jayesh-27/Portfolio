@@ -1,3 +1,6 @@
+import { lensAlignment } from './lens-geometry.js';
+import { createMenuFallback } from './vr-menu-fallback.js';
+
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
   const image = new Image();
@@ -45,21 +48,6 @@ function dockQuest(quest, renderer) {
   const width = Math.ceil(quest.clientWidth * 1.4);
   const height = Math.ceil(quest.clientWidth * 1.05);
   if (width) draw(width, height, { x: width / 2, y: height / 2, size: quest.clientWidth });
-}
-
-function lensAlignment(image, width, height) {
-  const box = image.getBoundingClientRect();
-  const scale = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
-  const imageLeft = box.left + (box.width - image.naturalWidth * scale) / 2;
-  const imageTop = box.top + (box.height - image.naturalHeight * scale) / 2;
-
-  // Lens centers in the POV artwork, and the spacing and vertical offset in the rear-facing scan.
-  const left = imageLeft + 405 * scale;
-  const right = imageLeft + 1269 * scale;
-  const lensY = imageTop + 472 * scale;
-  const size = (right - left) * 350 / 150;
-  const radius = 1.2 * Math.hypot(Math.max(left, width - right, (right - left) / 2), Math.max(lensY, height - lensY));
-  return { x: (left + right) / 2, y: lensY - size * 10 / 350, size, left, right, lensY, radius };
 }
 
 const clamp = value => Math.min(1, Math.max(0, value));
@@ -157,7 +145,22 @@ export function setupHeadsetView(introFinished) {
   let lastWheel = -Infinity;
   let wheelStartedDuringIntro = false;
   let touchStart;
+  const menu = document.querySelector('.vr-menu');
+  const flatMenu = createMenuFallback({ view, image, menu });
+  let vr = null;
+  let vrSettled = false;
   introFinished.then(() => { heroReady = true; });
+  // Load the 3D menu in the background once the intro is done. Entering never waits for it.
+  introFinished
+    .then(() => new Promise(resolve => ('requestIdleCallback' in window ? requestIdleCallback(resolve, { timeout: 1500 }) : setTimeout(resolve, 400))))
+    .then(() => import('./vr-scene.js'))
+    .then(module => module.createVRScene({ view, image, menu, onLost: handleVRLost }))
+    .catch(() => null)
+    .then(instance => {
+      vr = instance;
+      vrSettled = true;
+      if (scene === 'headset') showMenu();
+    });
   rendererReady.then(renderer => {
     if (!renderer) {
       quest.classList.add('is-static');
@@ -189,11 +192,42 @@ export function setupHeadsetView(introFinished) {
     hero.inert = true;
     view.focus({ preventScroll: true });
     scene = 'headset';
+    showMenu();
+  }
+
+  // The 3D menu if it loaded; otherwise (WebGL off, files missing) a flat copy of the same buttons.
+  function showMenu() {
+    if (vr) {
+      menu.hidden = false;
+      flatMenu.hide();
+      try {
+        vr.start();
+      } catch {
+        handleVRLost();
+      }
+    } else if (vrSettled) {
+      menu.hidden = false;
+      flatMenu.show();
+    }
+  }
+
+  // The 3D menu broke while open (or could not start): keep the visitor in the headset with the flat menu.
+  function handleVRLost() {
+    vr = null;
+    vrSettled = true;
+    if (scene === 'headset') showMenu();
+  }
+
+  async function hideMenu() {
+    flatMenu.hide();
+    if (vr) await vr.stop();
+    menu.hidden = true;
   }
 
   async function exit() {
     if (scene !== 'headset') return;
     scene = 'leaving';
+    await hideMenu();
     const renderer = await rendererReady;
     if (renderer) {
       if (reducedMotion.matches) dockQuest(quest, renderer);
@@ -217,7 +251,10 @@ export function setupHeadsetView(introFinished) {
   }, { passive: true });
 
   addEventListener('touchstart', event => {
-    touchStart = heroReady && event.touches.length === 1 ? event.touches[0] : null;
+    const touch = event.touches[0];
+    touchStart = heroReady && event.touches.length === 1
+      ? { identifier: touch.identifier, clientX: touch.clientX, clientY: touch.clientY, time: event.timeStamp }
+      : null;
   }, { passive: true });
 
   addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
@@ -229,9 +266,15 @@ export function setupHeadsetView(introFinished) {
     if (!start || end.identifier !== start.identifier) return;
     const dx = start.clientX - end.clientX;
     const dy = start.clientY - end.clientY;
+    if (scene === 'headset') {
+      // Inside the headset a press-and-drag aims the controller, so only a quick downward flick leaves.
+      const elapsed = Math.max(1, event.timeStamp - start.time);
+      const flick = dy < -70 && Math.abs(dy) > Math.abs(dx) * 1.5 && elapsed < 220 && -dy / elapsed > 0.6;
+      if (flick && !root.dataset.vrAiming) exit();
+      return;
+    }
     if (Math.abs(dy) < 12 || Math.abs(dy) <= Math.abs(dx)) return;
     if (dy > 0) enter();
-    else exit();
   }, { passive: true });
 
   addEventListener('keydown', event => {
