@@ -20,6 +20,7 @@ import {
   Shape,
   ShapeGeometry,
   SRGBColorSpace,
+  Texture,
   Vector3,
   VideoTexture,
   WebGLRenderer,
@@ -125,8 +126,15 @@ function drawPanel(ctx, w, h, layout, content) {
   const pad = (0.06 / layout.width) * w;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${headerHeight * 0.30}px ${FONT}`;
-  spacedText(ctx, content.title, pad, headerHeight * 0.55, headerHeight * 0.05);
+  if (content.pages) {
+    // A project's title is smaller and more tracked than a menu's or list's.
+    const px = (layout.height > 1 ? 0.04 : 0.034) * (w / layout.width);
+    ctx.font = `800 ${px}px ${FONT}`;
+    spacedText(ctx, content.title, pad, headerHeight * 0.55, px * 0.2);
+  } else {
+    ctx.font = `800 ${headerHeight * 0.30}px ${FONT}`;
+    spacedText(ctx, content.title, pad, headerHeight * 0.55, headerHeight * 0.05);
+  }
   if (layout.width > 1 && content.subtitle) {
     ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
     ctx.font = `600 ${headerHeight * 0.24}px ${FONT}`;
@@ -358,6 +366,21 @@ const ICONS = {
       ctx.stroke();
     }
   },
+  wall(ctx) {
+    // A wall with a body-shaped hole: head, arms out, legs apart.
+    roundedRect(ctx, -0.86, -0.86, 1.72, 1.72, 0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -0.5, 0.16, 0, Math.PI * 2);
+    ctx.moveTo(-0.62, -0.18);
+    ctx.lineTo(0.62, -0.18);
+    ctx.moveTo(0, -0.3);
+    ctx.lineTo(0, 0.24);
+    ctx.lineTo(-0.34, 0.7);
+    ctx.moveTo(0, 0.24);
+    ctx.lineTo(0.34, 0.7);
+    ctx.stroke();
+  },
   servo(ctx) {
     // A servo motor: the body, its mounting tabs and the arm on top.
     ctx.beginPath();
@@ -453,6 +476,39 @@ const ICONS = {
   },
 };
 
+// A project page's arrows: next is filled, previous is an outline; a dim arrow stays visible.
+function drawPagerArrow(ctx, w, h, { id, disabled }, hovered) {
+  const size = Math.min(w, h);
+  const filled = id === 'next' && !disabled;
+  const lit = hovered && !disabled;
+  ctx.save();
+  if (lit) {
+    ctx.shadowColor = 'rgba(120, 175, 255, 0.85)';
+    ctx.shadowBlur = size * 0.12;
+  }
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, size / 2 - (lit ? 4 : 3), 0, Math.PI * 2);
+  ctx.fillStyle = filled ? (lit ? '#a3bcff' : PAGE.next) : lit ? 'rgba(104, 150, 255, 0.34)' : 'rgba(255, 255, 255, 0.03)';
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  if (!filled) {
+    ctx.lineWidth = lit ? 4 : 2.5;
+    ctx.strokeStyle = lit ? 'rgba(176, 208, 255, 0.98)' : 'rgba(255, 255, 255, 0.18)';
+    ctx.stroke();
+  }
+  const direction = id === 'next' ? 1 : -1;
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - direction * size * 0.06, h / 2 - size * 0.14);
+  ctx.lineTo(w / 2 + direction * size * 0.08, h / 2);
+  ctx.lineTo(w / 2 - direction * size * 0.06, h / 2 + size * 0.14);
+  ctx.lineWidth = size * 0.065;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = filled ? PAGE.ink : disabled ? 'rgba(255, 255, 255, 0.3)' : 'rgba(240, 245, 255, 0.92)';
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawArrowButton(ctx, w, h, { id, disabled }, hovered) {
   const size = Math.min(w, h);
   const inset = hovered ? 4 : 3;
@@ -486,17 +542,23 @@ function drawArrowButton(ctx, w, h, { id, disabled }, hovered) {
 function drawButton(ctx, w, h, item, hovered) {
   const { id, icon, label, kind } = item;
   if (kind === 'arrow') {
-    drawArrowButton(ctx, w, h, item, hovered);
+    if (item.page) drawPagerArrow(ctx, w, h, item, hovered);
+    else drawArrowButton(ctx, w, h, item, hovered);
     return;
   }
   if (kind === 'link') {
-    if (!hovered) return; // the address itself is painted on the page
+    // The button itself is painted on the page; this only lights it up.
+    if (!hovered) return;
     ctx.save();
     ctx.shadowColor = 'rgba(120, 175, 255, 0.85)';
-    ctx.shadowBlur = h * 0.25;
-    roundedRect(ctx, 3, 3, w - 6, h - 6, (h - 6) / 2);
-    ctx.fillStyle = 'rgba(104, 150, 255, 0.26)';
+    ctx.shadowBlur = h * 0.2;
+    roundedRect(ctx, 4, 4, w - 8, h - 8, (h - 8) * 0.2);
+    ctx.fillStyle = 'rgba(120, 160, 255, 0.22)';
     ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(176, 208, 255, 0.95)';
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -598,17 +660,6 @@ function loadVideo(src) {
   return video;
 }
 
-// Rounded corners for the video, matching the picture it covers (white = opaque).
-function roundedMask(w, h, radius) {
-  return makeTexture(256, Math.max(8, Math.round(256 * h / w)), (ctx, cw, ch) => {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, cw, ch);
-    roundedRect(ctx, 0, 0, cw, ch, radius * cw / w);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-  });
-}
-
 function loadImage(src) {
   let entry = imageCache.get(src);
   if (!entry) {
@@ -646,41 +697,164 @@ function wrapText(ctx, text, maxWidth) {
   return lines;
 }
 
-// Lays out (and, when `draw` is true, paints) a page's heading, lead, stat row and bullets. Returns the
-// height used, so the caller can shrink the type until it fits.
-function flowText(ctx, page, rect, unit, scale, draw) {
+// Wraps a bullet that may start with a bold term ({ term, text }) into lines of styled words.
+function wrapRich(ctx, bullet, maxWidth, px, fontOf = font) {
+  const words = [];
+  if (typeof bullet === 'string') {
+    for (const word of bullet.split(/\s+/).filter(Boolean)) words.push({ word, weight: 500 });
+  } else {
+    for (const word of bullet.term.split(/\s+/).filter(Boolean)) words.push({ word, weight: 750 });
+    for (const word of bullet.text.split(/\s+/).filter(Boolean)) words.push({ word, weight: 500 });
+  }
+  const lines = [];
+  let line = [];
+  let width = 0;
+  for (const item of words) {
+    ctx.font = fontOf(item.weight, px);
+    const wordWidth = ctx.measureText(item.word).width;
+    const spaceWidth = line.length ? ctx.measureText(' ').width : 0;
+    if (line.length && width + spaceWidth + wordWidth > maxWidth) {
+      lines.push(line);
+      line = [];
+      width = 0;
+    }
+    item.x = width + (line.length ? spaceWidth : 0);
+    width = item.x + wordWidth;
+    line.push(item);
+  }
+  if (line.length) lines.push(line);
+  return lines;
+}
+
+const bulletText = bullet => (typeof bullet === 'string' ? bullet : `${bullet.term} ${bullet.text}`);
+
+// A page's text blocks: a page may use `sections` ({ heading, text, bullets }), plain `bullets`, or both.
+function pageSections(page) {
+  const sections = [...(page.sections ?? [])];
+  if (page.bullets) sections.unshift({ bullets: page.bullets });
+  return sections;
+}
+
+// A project page is one texture over the whole panel (under the panel's own title, Back pill and header
+// line). Everything here is in panel units from the panel's top left corner, times `unit` (page-canvas
+// pixels per panel unit). Wide panels: a text column on the left, the picture framed on the right, the
+// pager bottom left. Phone panels: the picture under the header, the text under it, the pager at the
+// bottom centre.
+const PAGE = {
+  accent: '#8fb4ff', // section labels, bullet dots, link labels
+  next: '#7f9ff2', // the filled next arrow
+  ink: '#0f1a33', // the arrow on it
+  muted: 'rgba(205, 214, 232, 0.82)', // the lead
+  text: 'rgba(236, 242, 255, 0.9)',
+};
+const PAGER_ARROW = 0.06; // the page arrows at the bottom left of a wide page
+const PAGER_Y = 0.78; // their centre, from the panel's top
+const TALL_MEDIA = 0.4; // the picture's slot under the header on a phone
+const MEDIA_RADIUS = 0.022;
+
+// Where a page's picture goes, in panel units. It fills its slot (cropped a little, like CSS object-fit:
+// cover) when its shape is close to the slot's; otherwise (square boards, portrait shots, very wide
+// diagrams) it sits whole in the middle of the slot.
+function pageMedia(layout, img) {
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const slot = layout.height > 1
+    ? { x: 0.06, y: layout.header + 0.03, w: layout.width - 0.12, h: TALL_MEDIA }
+    : { x: 0.7, y: 0.198, w: 0.74, h: 0.612 };
+  const slotAspect = slot.w / slot.h;
+  if (aspect >= slotAspect * 0.9 && aspect <= slotAspect * 1.32) return { ...slot, aspect };
+  const w = Math.min(slot.w, slot.h * aspect);
+  const h = w / aspect;
+  return { x: slot.x + (slot.w - w) / 2, y: slot.y + (slot.h - h) / 2, w, h, aspect };
+}
+
+// The picture's alpha (white = opaque): rounded corners, for the still and the clip alike.
+function mediaMask(media) {
+  const width = 512;
+  return makeTexture(width, Math.max(8, Math.round((width * media.h) / media.w)), (ctx, w, h) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    roundedRect(ctx, 0, 0, w, h, (MEDIA_RADIUS * w) / media.w);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  }, true);
+}
+
+// Crops a texture to cover a box of the given aspect, keeping its centre (like CSS object-fit: cover).
+function coverCrop(texture, aspect, boxAspect) {
+  const fx = aspect > boxAspect ? boxAspect / aspect : 1;
+  const fy = aspect < boxAspect ? aspect / boxAspect : 1;
+  texture.repeat.set(fx, fy);
+  texture.offset.set((1 - fx) / 2, (1 - fy) / 2);
+}
+
+// Lays out (and, when `draw` is true, paints) a page's text: the tag pills, heading, lead, stat row,
+// sections and link buttons. Returns the height used, so the caller can find the type size that fits.
+function flowPage(ctx, page, tags, rect, unit, scale, draw) {
   const x = rect.x;
+  const w = rect.w;
   let y = rect.y;
+  const s = unit * scale;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
-  const headingPx = 0.052 * unit * scale;
+  // Tag pills, wrapping onto a second row if they must.
+  if (tags?.length) {
+    const px = 0.016 * s;
+    const pillHeight = 0.034 * s;
+    const padX = 0.015 * s;
+    const gap = 0.008 * s;
+    ctx.font = font(600, px);
+    let cursor = x;
+    for (const tag of tags) {
+      const pillWidth = ctx.measureText(tag).width + padX * 2;
+      if (cursor > x && cursor + pillWidth > x + w) {
+        cursor = x;
+        y += pillHeight + gap;
+      }
+      if (draw) {
+        roundedRect(ctx, cursor, y, pillWidth, pillHeight, pillHeight / 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, 0.0015 * s);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, cursor + padX, y + pillHeight / 2 + px * 0.04);
+        ctx.textBaseline = 'top';
+      }
+      cursor += pillWidth + gap;
+    }
+    y += pillHeight + 0.018 * s;
+  }
+
+  const headingPx = 0.042 * s;
   ctx.font = font(800, headingPx);
-  for (const line of wrapText(ctx, page.heading, rect.w)) {
+  for (const line of wrapText(ctx, page.heading, w)) {
     if (draw) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
       ctx.fillText(line, x, y);
     }
-    y += headingPx * 1.14;
+    y += headingPx * 1.12;
   }
-  y += 0.018 * unit * scale;
+  y += 0.018 * s;
 
   if (page.lead) {
-    const px = 0.0275 * unit * scale;
+    const px = 0.022 * s;
     ctx.font = font(500, px);
-    for (const line of wrapText(ctx, page.lead, rect.w)) {
+    for (const line of wrapText(ctx, page.lead, w)) {
       if (draw) {
-        ctx.fillStyle = 'rgba(205, 220, 255, 0.84)';
+        ctx.fillStyle = PAGE.muted;
         ctx.fillText(line, x, y);
       }
-      y += px * 1.34;
+      y += px * 1.4;
     }
-    y += 0.018 * unit * scale;
+    y += 0.026 * s;
   }
 
   if (page.stats) {
-    const valuePx = 0.074 * unit * scale;
-    const labelPx = 0.02 * unit * scale;
+    const valuePx = 0.056 * s;
+    const labelPx = 0.0135 * s;
     let cursor = x;
     for (const stat of page.stats) {
       ctx.font = font(800, valuePx);
@@ -690,172 +864,237 @@ function flowText(ctx, page, rect, unit, scale, draw) {
         ctx.fillText(stat.value, cursor, y);
       }
       ctx.font = font(700, labelPx);
-      const labelWidth = ctx.measureText(stat.label).width;
+      const labelWidth = ctx.measureText(stat.label).width + stat.label.length * labelPx * 0.12;
       if (draw) {
         ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
-        ctx.fillText(stat.label, cursor, y + valuePx * 1.04);
+        spacedText(ctx, stat.label, cursor, y + valuePx * 1.08, labelPx * 0.12);
       }
-      cursor += Math.max(valueWidth, labelWidth) + 0.05 * unit * scale;
+      cursor += Math.max(valueWidth, labelWidth) + 0.04 * s;
     }
-    y += valuePx * 1.04 + labelPx * 1.5 + 0.022 * unit * scale;
+    y += valuePx * 1.08 + labelPx * 1.3 + 0.026 * s;
   }
 
-  // Links: a small label over the address, with the address shrunk to fit the column. The address is
-  // painted here; a transparent button laid over it (see buildPanel) makes it clickable.
+  const px = 0.02 * s;
+  const lineHeight = px * 1.45;
+  const indent = 0.021 * s;
+  for (const section of pageSections(page)) {
+    if (section.heading) {
+      const headPx = 0.0145 * s;
+      ctx.font = font(700, headPx);
+      if (draw) {
+        ctx.fillStyle = PAGE.accent;
+        spacedText(ctx, section.heading.toUpperCase(), x, y, headPx * 0.16);
+      }
+      y += headPx * 1.3 + 0.012 * s;
+    }
+    if (section.text) {
+      ctx.font = font(500, px);
+      for (const line of wrapText(ctx, section.text, w)) {
+        if (draw) {
+          ctx.fillStyle = PAGE.text;
+          ctx.fillText(line, x, y + (lineHeight - px) / 2);
+        }
+        y += lineHeight;
+      }
+      y += 0.011 * s;
+    }
+    for (const bullet of section.bullets ?? []) {
+      const lines = wrapRich(ctx, bullet, w - indent, px);
+      if (draw) {
+        ctx.fillStyle = PAGE.accent;
+        ctx.beginPath();
+        ctx.arc(x + 0.0035 * s, y + lineHeight / 2, 0.0035 * s, 0, Math.PI * 2);
+        ctx.fill();
+        lines.forEach((line, i) => {
+          for (const item of line) {
+            ctx.font = font(item.weight, px);
+            ctx.fillStyle = item.weight > 600 ? '#ffffff' : PAGE.text;
+            ctx.fillText(item.word, x + indent + item.x, y + i * lineHeight + (lineHeight - px) / 2);
+          }
+        });
+      }
+      y += lines.length * lineHeight + 0.011 * s;
+    }
+    y += 0.02 * s;
+  }
+
+  // Links are buttons: a small label over the address, an arrow on the right. The button is painted
+  // here; a transparent button laid over its box (see buildPanel) makes it clickable and lights it up.
   if (page.links) {
-    const labelPx = 0.019 * unit * scale;
+    const labelPx = 0.012 * s;
+    const arrowPx = 0.02 * s;
+    const padX = 0.023 * s;
+    const padY = 0.014 * s;
+    const gapX = 0.018 * s;
     for (const link of page.links) {
+      ctx.font = font(800, arrowPx);
+      const arrowWidth = ctx.measureText('↗').width;
+      const label = link.label.toUpperCase();
       ctx.font = font(700, labelPx);
+      const labelWidth = ctx.measureText(label).width + label.length * labelPx * 0.12;
+      let addressPx = 0.02 * s;
+      ctx.font = font(700, addressPx);
+      let addressWidth = ctx.measureText(link.text).width;
+      const maxInner = w - padX * 2 - gapX - arrowWidth;
+      if (addressWidth > maxInner) {
+        addressPx *= maxInner / addressWidth;
+        ctx.font = font(700, addressPx);
+        addressWidth = ctx.measureText(link.text).width;
+      }
+      const inner = Math.min(maxInner, Math.max(labelWidth, addressWidth));
+      const boxWidth = padX * 2 + inner + gapX + arrowWidth;
+      const boxHeight = padY * 2 + labelPx * 1.25 + 0.005 * s + addressPx * 1.2;
       if (draw) {
-        ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
-        ctx.fillText(link.label.toUpperCase(), x, y);
+        roundedRect(ctx, x, y, boxWidth, boxHeight, 0.014 * s);
+        ctx.fillStyle = 'rgba(120, 160, 255, 0.12)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, 0.0015 * s);
+        ctx.strokeStyle = 'rgba(143, 180, 255, 0.55)';
+        ctx.stroke();
+        ctx.font = font(700, labelPx);
+        ctx.fillStyle = PAGE.accent;
+        spacedText(ctx, label, x + padX, y + padY, labelPx * 0.12);
+        ctx.font = font(700, addressPx);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(link.text, x + padX, y + padY + labelPx * 1.25 + 0.005 * s);
+        ctx.font = font(800, arrowPx);
+        ctx.fillStyle = PAGE.accent;
+        ctx.textBaseline = 'middle';
+        ctx.fillText('↗', x + boxWidth - padX - arrowWidth, y + boxHeight / 2);
+        ctx.textBaseline = 'top';
+        pageBoxes.links.push({ x, y, w: boxWidth, h: boxHeight });
       }
-      y += labelPx * 1.35;
-      const shown = `${link.text}  \u2197`;
-      let urlPx = 0.027 * unit * scale;
-      ctx.font = font(700, urlPx);
-      let urlWidth = ctx.measureText(shown).width;
-      if (urlWidth > rect.w) {
-        urlPx *= rect.w / urlWidth;
-        ctx.font = font(700, urlPx);
-        urlWidth = ctx.measureText(shown).width;
-      }
-      if (draw) {
-        ctx.fillStyle = '#8fb4ff';
-        ctx.fillText(shown, x, y);
-        ctx.fillRect(x, y + urlPx * 1.08, ctx.measureText(link.text).width, Math.max(1, urlPx * 0.06));
-        pageBoxes.links.push({ x, y, w: urlWidth, h: urlPx * 1.2 });
-      }
-      y += urlPx * 1.3 + 0.012 * unit * scale;
+      y += boxHeight + 0.01 * s;
     }
-    y += 0.006 * unit * scale;
-  }
-
-  const px = 0.0265 * unit * scale;
-  const indent = 0.032 * unit * scale;
-  ctx.font = font(500, px);
-  for (const bullet of page.bullets ?? []) {
-    const lines = wrapText(ctx, bullet, rect.w - indent);
-    if (draw) {
-      ctx.fillStyle = '#8fb4ff';
-      ctx.beginPath();
-      ctx.arc(x + indent * 0.3, y + px * 0.62, px * 0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(236, 242, 255, 0.92)';
-      lines.forEach((line, i) => ctx.fillText(line, x + indent, y + i * px * 1.32));
-    }
-    y += lines.length * px * 1.32 + 0.016 * unit * scale;
   }
   return y - rect.y;
 }
 
-// Where the last painted page put its links and its picture, in page-canvas pixels. buildPanel turns
-// these into panel coordinates for the link buttons and the video.
-const pageBoxes = { links: [], image: null };
-
-function drawImageSlot(ctx, rect, page, unit) {
-  const entry = page.image ? loadImage(page.image) : null;
-  if (!entry) return;
-  const captionPx = 0.02 * unit;
-  const captionHeight = page.caption ? captionPx * 2 : 0;
-  const radius = 0.014 * unit;
-  if (!entry.ready) {
-    roundedRect(ctx, rect.x, rect.y, rect.w, rect.h - captionHeight, radius);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(190, 210, 255, 0.5)';
-    ctx.font = font(600, captionPx * 1.2);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Loading image', rect.x + rect.w / 2, rect.y + (rect.h - captionHeight) / 2);
-    return;
+// One type size for every project page: the largest scale at which all pages of all projects fit their
+// text column. Cached per column size, so a page never gets a different size from its neighbours.
+const fitScales = new Map();
+function sharedScale(ctx, rect, unit, start) {
+  const key = `${Math.round(rect.w)}x${Math.round(rect.h)}:${Math.round(unit)}:${start}`;
+  if (fitScales.has(key)) return fitScales.get(key);
+  let scale = start;
+  for (const project of Object.values(PROJECT_DETAILS)) {
+    for (const page of project.pages) {
+      while (scale > 0.55 && flowPage(ctx, page, project.tags, rect, unit, scale, false) > rect.h) scale -= 0.02;
+    }
   }
-  const ratio = entry.img.naturalWidth / entry.img.naturalHeight;
-  let drawWidth = rect.w;
-  let drawHeight = drawWidth / ratio;
-  const maxHeight = rect.h - captionHeight;
-  if (drawHeight > maxHeight) {
-    drawHeight = maxHeight;
-    drawWidth = drawHeight * ratio;
-  }
-  const left = rect.x + (rect.w - drawWidth) / 2;
-  // The caption sits above the picture: the controller usually covers the lower right of the panel.
-  const groupTop = rect.y + (rect.h - (drawHeight + captionHeight)) / 2;
-  const top = groupTop + captionHeight;
-  pageBoxes.image = { x: left, y: top, w: drawWidth, h: drawHeight, radius };
-  ctx.save();
-  roundedRect(ctx, left, top, drawWidth, drawHeight, radius);
-  ctx.clip();
-  ctx.drawImage(entry.img, left, top, drawWidth, drawHeight);
-  ctx.restore();
-  roundedRect(ctx, left, top, drawWidth, drawHeight, radius);
-  ctx.lineWidth = Math.max(2, unit * 0.0016);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.stroke();
-  if (page.caption) {
-    ctx.fillStyle = 'rgba(190, 210, 255, 0.7)';
-    ctx.font = font(600, captionPx);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(page.caption, left, groupTop + captionPx * 0.1);
-  }
+  fitScales.set(key, scale);
+  return scale;
 }
 
-// One page of a project: text, image and the page counter. Drawn into a texture that covers everything
-// under the panel's header; the previous/next arrows are separate buttons that flank its page counter.
-function drawPage(ctx, w, h, layout, page, index, count, unit) {
-  pageBoxes.links = [];
-  pageBoxes.image = null;
-  const tall = layout.height > 1;
-  const gap = 0.04 * unit;
-  const footerHeight = PAGE_FOOTER * unit;
-  const bodyHeight = h - footerHeight;
-  let textRect;
-  let imageRect;
-  if (!page.image) {
-    // No picture yet: the text gets the whole page.
-    textRect = { x: 0, y: 0, w, h: bodyHeight };
-    imageRect = null;
-  } else if (tall) {
-    const imageHeight = bodyHeight * 0.34;
-    imageRect = { x: 0, y: 0, w, h: imageHeight };
-    textRect = { x: 0, y: imageHeight + gap, w, h: bodyHeight - imageHeight - gap };
-  } else {
-    const textWidth = w * 0.47;
-    textRect = { x: 0, y: 0, w: textWidth, h: bodyHeight };
-    imageRect = { x: textWidth + gap, y: 0, w: w - textWidth - gap, h: bodyHeight };
-  }
+// Where the last painted page put its links and its picture, in page-canvas pixels (links) and panel
+// units (media). buildPanel turns these into the link buttons and the picture and clip planes.
+const pageBoxes = { links: [], media: null };
 
-  // Shrink the type until the page fits its column; the clip is a last resort for very small screens.
-  // A page with no picture has the whole width, so its type starts larger (it still shrinks to fit).
-  const boost = tall ? 1.3 : page.image ? 1 : 1.3;
-  let scale = boost;
-  while (scale > 0.55 && flowText(ctx, page, textRect, unit, scale, false) > textRect.h) scale -= 0.04;
+// The caption, as a dark chip on the picture's top left corner (the controller sits bottom right).
+function drawCaption(ctx, page, media, layout, unit) {
+  const px = (layout.height > 1 ? 0.02 : 0.016) * unit;
+  const padX = px * 0.9;
+  const padY = px * 0.62;
+  ctx.font = font(800, px * 0.75);
+  const icon = page.video ? '▶' : '';
+  const iconWidth = icon ? ctx.measureText(icon).width + px * 0.6 : 0;
+  const maxWidth = (media.w - 0.032) * unit;
+  ctx.font = font(700, px);
+  // At most two lines; when it wraps, narrow the chip until the two lines are about even (no lone word).
+  let wrapWidth = maxWidth - padX * 2 - iconWidth;
+  let lines = wrapText(ctx, page.caption, wrapWidth);
+  if (lines.length === 2) {
+    while (wrapText(ctx, page.caption, wrapWidth - px).length === 2) wrapWidth -= px;
+    lines = wrapText(ctx, page.caption, wrapWidth);
+  }
+  lines = lines.slice(0, 2);
+  const textWidth = Math.max(...lines.map(line => ctx.measureText(line).width));
+  const chipWidth = padX * 2 + iconWidth + textWidth;
+  const chipHeight = padY * 2 + lines.length * px * 1.25;
+  const x = (media.x + 0.016) * unit;
+  const y = (media.y + 0.016) * unit;
+  roundedRect(ctx, x, y, chipWidth, chipHeight, px * 0.5);
+  ctx.fillStyle = 'rgba(10, 14, 24, 0.74)';
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  if (icon) {
+    ctx.font = font(800, px * 0.75);
+    ctx.fillStyle = PAGE.accent;
+    ctx.fillText(icon, x + padX, y + padY + px * 0.22);
+  }
+  ctx.font = font(700, px);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  lines.forEach((line, i) => ctx.fillText(line, x + padX + iconWidth, y + padY + i * px * 1.25 + px * 0.1));
+}
+
+// One page of a project: text column, caption and the pager's words. The picture and clip are planes
+// under this texture (see attachMedia); this paints nothing where the picture goes.
+function drawProjectPage(ctx, w, h, layout, content, index, unit) {
+  pageBoxes.links = [];
+  pageBoxes.media = null;
+  const page = content.pages[index];
+  const count = content.pages.length;
+  const tall = layout.height > 1;
+  const entry = page.image ? loadImage(page.image) : null;
+  const media = entry?.ready ? pageMedia(layout, entry.img) : null;
+  pageBoxes.media = media;
+  const footerTop = layout.height - PAGE_BOTTOM - PAGE_FOOTER;
+  let rect;
+  if (tall) {
+    const top = layout.header + (page.image ? 0.03 + TALL_MEDIA : 0) + 0.035;
+    rect = { x: 0.06, y: top, w: layout.width - 0.12, h: footerTop - 0.02 - top };
+  } else {
+    rect = { x: 0.06, y: 0.198, w: page.image ? 0.6 : layout.width - 0.12, h: PAGER_Y - PAGER_ARROW / 2 - 0.03 - 0.198 };
+  }
+  const textRect = { x: rect.x * unit, y: rect.y * unit, w: rect.w * unit, h: rect.h * unit };
+  // Every project page uses the same type size; the clip is a last resort for very small screens. On a
+  // phone the column is narrow, so the type starts larger there.
+  const scale = sharedScale(ctx, textRect, unit, tall ? 1.6 : 1);
   ctx.save();
   ctx.beginPath();
   ctx.rect(textRect.x - 4, textRect.y - 4, textRect.w + 8, textRect.h + 8);
   ctx.clip();
-  flowText(ctx, page, textRect, unit, scale, true);
+  flowPage(ctx, page, content.tags, textRect, unit, scale, true);
   ctx.restore();
-  if (imageRect) drawImageSlot(ctx, imageRect, page, unit);
 
-  // Footer: "2 / 6" and a dot per page, between the arrows.
-  const centerX = w / 2;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(225, 235, 255, 0.82)';
-  ctx.font = font(700, 0.028 * unit);
-  spacedText(ctx, `${index + 1} / ${count}`, centerX, bodyHeight + footerHeight * 0.34, 0.002 * unit, 'center');
-  const pitch = 0.032 * unit;
-  const dotY = bodyHeight + footerHeight * 0.74;
-  for (let i = 0; i < count; i++) {
-    const x = centerX + (i - (count - 1) / 2) * pitch;
-    const active = i === index;
-    const dotWidth = active ? 0.026 * unit : 0.0125 * unit;
-    roundedRect(ctx, x - dotWidth / 2, dotY - 0.0062 * unit, dotWidth, 0.0124 * unit, 0.0062 * unit);
-    ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.3)';
-    ctx.fill();
+  if (entry && !entry.ready) {
+    ctx.fillStyle = 'rgba(190, 210, 255, 0.5)';
+    ctx.font = font(600, 0.02 * unit);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cx = tall ? layout.width / 2 : 1.07;
+    const cy = tall ? layout.header + 0.03 + TALL_MEDIA / 2 : 0.504;
+    ctx.fillText('Loading image', cx * unit, cy * unit);
   }
+  if (page.caption && media) drawCaption(ctx, page, media, layout, unit);
+
+  // The pager's words: "1 / 3" (and on wide panels "Next: <heading>" under it), beside the arrows.
+  const counter = `${index + 1} / ${count}`;
+  if (tall) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(225, 235, 255, 0.82)';
+    ctx.font = font(700, 0.028 * unit);
+    spacedText(ctx, counter, (layout.width / 2) * unit, (footerTop + PAGE_FOOTER / 2) * unit, 0.002 * unit, 'center');
+    return;
+  }
+  const left = (0.06 + PAGER_ARROW * 2 + 0.012 + 0.02) * unit;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = font(700, 0.0145 * unit);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  spacedText(ctx, counter, left, (PAGER_Y - 0.026) * unit, 0.003 * unit);
+  const label = index < count - 1 ? `Next: ${content.pages[index + 1].heading}` : 'Last page';
+  const maxWidth = 0.66 * unit - left;
+  let px = 0.019 * unit;
+  ctx.font = font(700, px);
+  while (px > 8 && ctx.measureText(label).width > maxWidth) {
+    px -= 1;
+    ctx.font = font(700, px);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.fillText(label, left, (PAGER_Y + 0.002) * unit);
 }
 
 // A paged list's footer, drawn on the panel itself: "2 / 3" and a dot per page, between the arrows
@@ -948,7 +1187,15 @@ export async function createVRScene({ view, image, menu, onLost }) {
     CONTENT[id] = { title: list.title, subtitle: '', back: true, list: true, items: listCards(id) };
   }
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
-    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [], parent: listOf(detail) };
+    CONTENT[id] = {
+      title: detail.title,
+      subtitle: '',
+      back: true,
+      pages: detail.pages,
+      items: [],
+      parent: listOf(detail),
+      tags: detail.tags,
+    };
   }
   let items = [];
   let contentId = 'menu';
@@ -960,6 +1207,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let itemFade = 1; // the same for the buttons after the panel swaps between a list and a project
   let pageMesh = null;
   let videoMesh = null; // the page's clip, laid over its picture (the picture stays as the poster)
+  let mediaMesh = null; // the page's still picture, a plane under the page texture
   let playing = null; // the <video> now playing
   let pageFrame = null; // maps page-canvas pixels to panel units: { unit, left, top }
   let pagePaint = null;
@@ -1039,7 +1287,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       button.textContent = def.kind === 'back'
         ? (content.pages ? `Back to ${PROJECT_LISTS[content.parent].label.toLowerCase()}` : 'Back')
         : def.label;
-      return { ...def, button, hover: 0, press: 0, disabled: false };
+      return { ...def, page: Boolean(content.pages), button, hover: 0, press: 0, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
     syncPageState();
@@ -1053,7 +1301,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (pages) {
       // The page itself is drawn into a texture, so screen readers get its words (and the page number) here.
       const page = pages[pageIndex];
-      pageStatus.textContent = `${CONTENT[contentId].title}, page ${pageIndex + 1} of ${pages.length}. ${page.heading}. ${page.lead ?? ''} ${(page.links ?? []).map((link) => `${link.label}: ${link.text}.`).join(' ')} ${(page.bullets ?? []).join(' ')}`;
+      pageStatus.textContent = `${CONTENT[contentId].title}, page ${pageIndex + 1} of ${pages.length}. ${page.heading}. ${page.lead ?? ''} ${pageSections(page).map((section) => [section.heading && `${section.heading}.`, section.text, ...(section.bullets ?? []).map((bullet) => `${bulletText(bullet)}.`)].filter(Boolean).join(' ')).join(' ')} ${(page.links ?? []).map((link) => `${link.label}: ${link.text}.`).join(' ')}`;
     } else {
       pageStatus.textContent = `${PROJECT_LISTS[contentId].label}, page ${pageIndex + 1} of ${count}.`;
     }
@@ -1146,31 +1394,43 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
   }
 
-  // Lays the page's clip over its picture once the picture has been painted (its box is known then).
-  function attachVideo(page) {
-    if (!page.video || videoMesh || !pageMesh || !pageBoxes.image || reducedMotion.matches) return;
-    const box = pageBoxes.image;
-    const { unit } = pageFrame;
-    const w = box.w / unit;
-    const h = box.h / unit;
+  // The page's picture and clip: planes under the page texture with the same rounded-corner alpha. They
+  // don't slide on a page turn, they only fade in.
+  function attachMedia(page) {
+    const media = pageBoxes.media;
+    if (!media || mediaMesh || !pageMesh) return;
+    const entry = loadImage(page.image);
+    if (!entry.ready) return;
+    const alphaMap = mediaMask(media);
+    const boxAspect = media.w / media.h;
+    const still = new Texture(entry.img);
+    still.colorSpace = SRGBColorSpace;
+    still.anisotropy = 8;
+    still.needsUpdate = true;
+    coverCrop(still, media.aspect, boxAspect);
+    const place = (mesh, z) => {
+      mesh.position.set(-layout.width / 2 + media.x + media.w / 2, layout.height / 2 - media.y - media.h / 2, z);
+      panelGroup.add(mesh);
+      panelParts.push(mesh);
+    };
+    mediaMesh = new Mesh(
+      new PlaneGeometry(media.w, media.h),
+      new MeshBasicMaterial({ map: still, alphaMap, transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    mediaMesh.renderOrder = 1.3;
+    place(mediaMesh, 0.002);
+    if (!page.video || reducedMotion.matches) return;
     const video = loadVideo(page.video);
     const texture = new VideoTexture(video);
     texture.colorSpace = SRGBColorSpace;
-    const material = new MeshBasicMaterial({
-      map: texture,
-      alphaMap: roundedMask(box.w, box.h, box.radius),
-      transparent: true,
-      depthWrite: false,
-      opacity: 0,
-    });
-    videoMesh = new Mesh(new PlaneGeometry(w, h), material);
-    videoMesh.renderOrder = 1.6;
-    const page_w = pageMesh.geometry.parameters.width;
-    const page_h = pageMesh.geometry.parameters.height;
-    videoMesh.position.set(-page_w / 2 + (box.x + box.w / 2) / unit, page_h / 2 - (box.y + box.h / 2) / unit, 0.001);
+    coverCrop(texture, media.aspect, boxAspect); // the clips share their still's crop
+    videoMesh = new Mesh(
+      new PlaneGeometry(media.w, media.h),
+      new MeshBasicMaterial({ map: texture, alphaMap: alphaMap.clone(), transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    videoMesh.renderOrder = 1.4;
     videoMesh.userData.video = video;
-    pageMesh.add(videoMesh);
-    panelParts.push(videoMesh);
+    place(videoMesh, 0.003);
     playing = video;
     video.currentTime = 0;
     video.play().catch(() => {}); // muted, so autoplay is allowed; if not, the still picture stays
@@ -1183,11 +1443,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
       part.geometry.dispose();
       for (const material of [].concat(part.material)) {
         material.map?.dispose();
+        material.alphaMap?.dispose();
         material.dispose();
       }
     }
     panelParts = [];
     pageMesh = null;
+    mediaMesh = null;
     pageFrame = null;
     pagePaint = null;
     buttonRects.length = 0;
@@ -1219,19 +1481,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
     const pad = 0.06;
     if (content.pages) {
-      // The page area: everything under the header, down to just above the panel's bottom edge.
-      const boxWidth = layout.width - pad * 2;
-      const boxHeight = layout.height - layout.header - 0.008 - PAGE_BOTTOM;
+      // The page texture covers the whole panel; the panel itself draws the title and header line.
+      const boxWidth = layout.width;
+      const boxHeight = layout.height;
       const page = content.pages[pageIndex];
+      const index = pageIndex;
       const { texture, paint } = makePageTexture(boxWidth, boxHeight, (ctx, w, h, unit) => {
-        drawPage(ctx, w, h, layout, page, pageIndex, content.pages.length, unit);
+        drawProjectPage(ctx, w, h, layout, content, index, unit);
       });
       pageMesh = new Mesh(
         new PlaneGeometry(boxWidth, boxHeight),
         new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
       );
       pageMesh.renderOrder = 1.5;
-      pageMesh.position.set(0, layout.height / 2 - layout.header - 0.008 - boxHeight / 2, 0.006);
+      pageMesh.position.set(0, 0, 0.006);
       pageFrame = { unit: texture.image.width / boxWidth, left: -boxWidth / 2, top: pageMesh.position.y + boxHeight / 2 };
       pageMesh.userData.baseX = 0;
       panelGroup.add(pageMesh);
@@ -1244,11 +1507,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
           entry.promise.then(() => {
             if (pageMesh && pagePaint === paint) {
               paint();
-              attachVideo(page);
+              attachMedia(page);
             }
           });
         } else {
-          attachVideo(page);
+          attachMedia(page);
         }
       }
     }
@@ -1279,12 +1542,17 @@ export async function createVRScene({ view, image, menu, onLost }) {
       };
       if (item.kind === 'arrow') {
         // Previous / next flank the page counter at the bottom centre (the controller covers the corners).
-        const x = (item.id === 'next' ? 1 : -1) * 0.21;
-        const y = -layout.height / 2 + PAGE_BOTTOM + PAGE_FOOTER / 2;
-        item.idle = make(false, 2, ARROW_SIZE, ARROW_SIZE);
-        item.glow = make(true, 3, ARROW_SIZE, ARROW_SIZE);
+        // A wide project page has them at the bottom left, beside "1 / 3" and the next page's heading.
+        const pagerLeft = item.page && layout.width > 1;
+        const size = pagerLeft ? PAGER_ARROW : ARROW_SIZE;
+        const x = pagerLeft
+          ? -layout.width / 2 + 0.06 + size / 2 + (item.id === 'next' ? size + 0.012 : 0)
+          : (item.id === 'next' ? 1 : -1) * 0.21;
+        const y = pagerLeft ? layout.height / 2 - PAGER_Y : -layout.height / 2 + PAGE_BOTTOM + PAGE_FOOTER / 2;
+        item.idle = make(false, 2, size, size);
+        item.glow = make(true, 3, size, size);
         item.base = new Vector3(x, y, 0.012);
-        item.rect = { x, y, w: ARROW_SIZE, h: ARROW_SIZE };
+        item.rect = { x, y, w: size, h: size };
         buttonRects.push(item.rect);
         return;
       }
@@ -1299,8 +1567,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
           return;
         }
         const { unit, left, top } = pageFrame;
-        const w = box.w / unit + 0.028;
-        const h = box.h / unit + 0.012;
+        // The link is a painted button already, so its box is the button.
+        const w = box.w / unit;
+        const h = box.h / unit;
         const x = left + (box.x + box.w / 2) / unit;
         const y = top - (box.y + box.h / 2) / unit;
         item.idle = make(false, 2, w, h);
@@ -1313,8 +1582,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       if (item.kind === 'back') {
         // The back pill sits in the header, right-aligned. On wide panels it widens for a longer list name;
         // on tall (phone) panels the title needs the room, so the label shrinks to fit instead.
-        const w = layout.width > 1 ? 0.25 * Math.max(1, item.label.length / 12) : 0.22;
-        const h = 0.085;
+        const w = item.page && layout.width > 1 ? 0.18 : layout.width > 1 ? 0.25 * Math.max(1, item.label.length / 12) : 0.22;
+        const h = item.page && layout.width > 1 ? 0.06 : 0.085;
         const x = layout.width / 2 - pad - w / 2;
         const y = layout.height / 2 - layout.header * 0.55;
         item.idle = make(false, 2, w, h);
@@ -1860,11 +2129,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const eased = 1 - (1 - pageFade) ** 3;
       pageMesh.material.opacity = presence * eased;
       pageMesh.position.x = pageDirection * 0.05 * (1 - eased);
-      if (videoMesh) {
-        // The clip shows once it has a frame; until then the still picture under it is the poster.
-        const video = videoMesh.userData.video;
-        videoMesh.material.opacity = video.readyState >= 2 ? presence * eased : 0;
-      }
+      // The clip shows once it has a frame; until then the still picture under it is the poster.
+      const clipReady = Boolean(videoMesh) && videoMesh.userData.video.readyState >= 2;
+      if (videoMesh) videoMesh.material.opacity = clipReady ? presence * eased : 0;
+      // The still hides under a playing clip.
+      if (mediaMesh) mediaMesh.material.opacity = clipReady ? 0 : presence * eased;
     }
 
     // Ray + cursor dot

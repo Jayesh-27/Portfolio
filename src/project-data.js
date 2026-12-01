@@ -5,6 +5,16 @@
 // six cards at a time, so any number of projects works. An entry missing from PROJECT_ORDER still shows,
 // after the ordered ones.
 //
+// A page is: `heading` (a short tagline), `lead` (one or two sentences), then `sections`, each with an
+// optional small `heading`, optional `text` and `bullets`. A bullet is a string, or { term, text } to
+// open it with a bold term. `links` are drawn last (source code at the end), then `image` / `video` /
+// `caption` fill the right side. Every project page shares one type size (the largest at which every
+// page fits), so keep pages short: one long page makes all of them smaller. Leave empty space.
+//
+// `tags` (two or three short facts, each already stated on the project's own pages) show as pills over
+// every page's heading. The picture fills a framed slot on the right when its shape is close to the
+// slot's, otherwise it sits whole inside it; the caption is a chip on its top left corner.
+//
 // Keep every line factual and checked against the project's own source, README or demo video: no
 // invented numbers or claims. Each project's images live in public/img/projects/<name>/.
 //
@@ -30,6 +40,8 @@
 //   (5 commits, the first a bulk import, so git does not settle authorship; the copy credits no one) and
 //   the owner's "VRATS Demo" video. The lobby room and menus are Meta Interaction SDK sample prefabs; the
 //   effects and environment packs are third-party. UDPReceiver.cs (ESP8266) is unused by any scene.
+//   rifle.webp: the owner's photo of the 3D-printed .22 rifle with the Quest controller mounted (he says
+//   it was 3D-printed for the game, 2026-12-02). Names on the certificates behind it are blurred.
 // - RPG Chess: source and git history of github.com/Jayesh-27/RPG-CHESS (no README; all 19 commits his),
 //   board and move generator compared with StrangeChess commit d7c378d, the hackathon from the StrangeChess
 //   README, and the owner's "RPGChess" and "RPGChess Dragon showcase" videos. Characters, dungeon, chess
@@ -44,7 +56,8 @@
 // - Cookie Gambit: github.com/Jayesh-27/Cookie-Gambit, all branches. Eating and the turn-away rotation are
 //   only on branch Dev1_AI, the Healing Potion only on Dev2. The 3D models are third-party. The local project (C:\Unity\UnityProjects\Cookie-Gambit, branch
 //   Dev1_AI) has no uncommitted script changes. Image: the owner's editor screenshot, cropped to the scene.
-//   The owner says the game is still in development (2026-12-01).
+//   The owner says the game is still in development (2026-12-01); the card no longer says WIP (his
+//   request, 2026-12-02), the page text still does.
 // - Brightness: github.com/Jayesh-27/Brightness (Assets/UDPSender.cs, SampleScene, ProjectSettings), 3
 //   commits, all his, and the owner's "Brightness_Control - Trim" video (clips muted, cut before its
 //   end logo). The ESP8266 side is not in any repo.
@@ -52,8 +65,9 @@
 // - Circular Tennis: github.com/Jayesh-27/CircularTennis (2 commits, Jan 2026, Unity 6000.1.5f1; scripts
 //   TableNetScript, PlayerController, PlayerAimController, EnemyController, scoreboard, StartGame) and the
 //   owner's "Circular Tennis" video (cut before the desktop shows at the end). Particle pack not claimed.
-// - MediaPipe Pose Game: no repo; the owner's two screen recordings (hole in the wall, character
-//   following a person). Only the game side is used: the webcam feed showing his room is cropped out.
+// - Hole in the Wall and Motion Copy (one MediaPipe project until 2026-12-02, split at the owner's
+//   request): no repo; the owner's two screen recordings. Only the game side is used: the webcam feed
+//   showing his room is cropped out. The Motion Copy recording does not show the engine, so none is named.
 // - VR Chess: the owner's "Strange Chess" video (two Unity editors; only the left VR view is used) and
 //   branch EngineInUnity of github.com/Jayesh-27/StrangeChess (Meta XR settings in Assets/Resources).
 // - Servo from Unity: no repo; the owner's "Controling Servo Motor from Unity" video, cropped so the
@@ -81,6 +95,12 @@ const AGE_OF_SURVIVING = '/img/projects/age-of-surviving/';
 // still is the poster, and what reduced-motion visitors see). Files in public/video/projects/<name>/.
 const CLIP = '/video/projects/';
 
+const source = (repo, text = `github.com/Jayesh-27/${repo}`) => ({
+  label: 'Source code on GitHub',
+  text,
+  url: `https://github.com/Jayesh-27/${repo}`,
+});
+
 // Card order in the Projects list. The first six (the first list page) are the owner's top projects.
 export const PROJECT_ORDER = [
   'project-party-games',
@@ -96,7 +116,8 @@ export const PROJECT_ORDER = [
   'project-cookie-gambit',
   'project-brightness',
   'project-circular-tennis',
-  'project-mediapipe-pose',
+  'project-hole-in-the-wall',
+  'project-motion-copy',
   'project-vr-chess',
   'project-servo',
   'project-age-of-surviving',
@@ -105,29 +126,33 @@ export const PROJECT_ORDER = [
 export const PROJECT_DETAILS = {
   'project-party-games': {
     title: 'PARTY GAMES',
-    card: { label:'Party Games', icon: 'party' },
+    card: { label: 'Party Games', icon: 'party' },
+    tags: ['Meta Quest', 'Unity 6', 'Multiplayer'],
     pages: [
       {
-        heading: 'A VR party for two',
-        lead: 'A multiplayer party game for Meta Quest, made in Unity 6 with Netcode for GameObjects and Unity Relay and Lobby. Two players meet in a lobby and play a run of mini-games for points.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/PartyGames', url: 'https://github.com/Jayesh-27/PartyGames' }],
-        bullets: [
-          'Host a room and share its 6-digit code, join with a code, or play against a bot without internet.',
-          'Every mini-game is played in a random order, two rounds each. The round winner gets 50 bonus points, and the totals decide the party.',
-          'You play as a knitted elephant. Its ears and trunk wobble as you move, the arms follow your hands with IK, and the legs swing from the distance you walk.',
+        heading: 'Multiplayer mini-games for VR',
+        lead: 'A party game for two on Meta Quest, made in Unity 6.',
+        sections: [
+          { heading: 'Funny character', bullets: ['A knitted elephant whose ears and trunk jiggle'] },
+          {
+            heading: 'Two mini-games',
+            bullets: [
+              { term: 'Keeper Clash:', text: 'block a ball that keeps speeding up' },
+              { term: 'Whack-a-Bunny:', text: 'hit bunnies with a hammer, 15 s a turn' },
+            ],
+          },
         ],
+        links: [source('PartyGames')],
         image: PARTY + 'whack.webp',
         video: CLIP + 'party-games/whack.mp4',
         caption: 'Player vs player: Whack-a-Bunny against the other elephant',
       },
       {
-        heading: 'Keeper Clash and Whack-a-Bunny',
-        bullets: [
-          'Keeper Clash: a 1v1 goalkeeper duel. The ball homes in on your goal and gets faster with every touch, from 7 to 22 m/s. Block it with your hands, head or body; your swing aims the return.',
-          'The headset of the keeper the ball is flying at runs the ball, so that save has no network lag. The other headset predicts the flight and corrects it.',
-          'Whack-a-Bunny: each side gets a 15-second turn with a motion-tracked hammer. Golden bunnies are worth triple.',
-          'The host sends one random seed per turn, and every headset builds the same pop-up schedule from it, so no bunny is sent over the network.',
-          'A third game, Grinder Hunt (team hide-and-seek), is in progress.',
+        heading: 'How the games play',
+        lead: 'Play online with a room code, or offline against a bot. Each game is played twice.',
+        sections: [
+          { heading: 'Keeper Clash', bullets: ['The ball speeds up from 7 to 22 m/s', 'No lag on saves: your headset runs the ball'] },
+          { heading: 'Whack-a-Bunny', bullets: ['Golden bunnies are worth triple'] },
         ],
         image: PARTY + 'keeper.webp',
         video: CLIP + 'party-games/keeper.mp4',
@@ -135,10 +160,9 @@ export const PROJECT_DETAILS = {
       },
       {
         heading: 'Where it started',
-        lead: 'This clip is from the prototyping stage. I was trying to make a fun mechanic, and I thought this might look good.',
-        bullets: [
-          'An early test room, hosted with a room code, with the first version of the elephant.',
-        ],
+        lead: 'A clip from prototyping, when I was looking for a fun mechanic.',
+        bullets: ['An early test room, hosted with a room code', 'The first version of the elephant'],
+        sections: [{ heading: 'Coming next', bullets: ['Grinder Hunt, a team hide-and-seek game'] }],
         image: PARTY + 'prototype.webp',
         video: CLIP + 'party-games/prototype.mp4',
         caption: 'An early prototype',
@@ -148,45 +172,47 @@ export const PROJECT_DETAILS = {
 
   'project-strangechess': {
     title: 'STRANGECHESS',
-    card: { label:'StrangeChess', icon: 'chess' },
+    card: { label: 'StrangeChess', icon: 'chess' },
+    tags: ['C#', '.NET 10', 'WebAssembly'],
     pages: [
       {
-        heading: 'A chess engine written from scratch',
-        lead: 'Written in C# (.NET 10) with no chess libraries. It speaks UCI, so it works with GUIs such as cutechess. It started as a hobby project inside Unity, then became a standalone console engine.',
+        heading: 'A chess engine from scratch',
+        lead: 'Written in C# (.NET 10) with no chess libraries. It speaks UCI, so it works with chess GUIs.',
+        sections: [
+          {
+            heading: 'Highlights',
+            bullets: ['Started inside Unity, now a standalone engine', 'Runs in the browser as WebAssembly'],
+          },
+        ],
         links: [
           { label: 'Play it in your browser', text: 'strangechess.vercel.app', url: 'https://strangechess.vercel.app' },
-          { label: 'Source code on GitHub', text: 'github.com/Jayesh-27/StrangeChess', url: 'https://github.com/Jayesh-27/StrangeChess' },
-        ],
-        bullets: [
-          'The website runs the same engine code, compiled to WebAssembly in a Web Worker, with a live search console.',
+          source('StrangeChess'),
         ],
         image: STRANGECHESS + 'play-board.webp',
         caption: 'Playing the engine in the browser',
       },
       {
-        heading: 'Bitboards, search and evaluation',
-        bullets: [
-          'The first version used a mailbox-only board and made many mistakes, so I rewrote the engine around bitboards, with magic bitboards and Zobrist hashing.',
-          'Search: negamax with alpha-beta pruning, iterative deepening, aspiration windows, quiescence, null-move pruning, late move reductions and killer moves, with a 2^20-entry transposition table.',
-          'Classical evaluation: piece-square tables, pawn structure, rook files, bishop pair, king pawn shield.',
-          'Being written from scratch, it can take custom pieces and rules. I used that in my hackathon project RPG Chess, with a custom Dragon piece.',
+        heading: 'Bitboards and search',
+        lead: 'The first version made many mistakes, so I rewrote it around bitboards.',
+        sections: [
+          { heading: 'Board', bullets: ['Magic bitboards, Zobrist hashing', 'Custom pieces, like the Dragon in RPG Chess'] },
+          { heading: 'Search', bullets: ['Negamax with alpha-beta pruning', 'Null-move pruning, late move reductions'] },
         ],
         image: STRANGECHESS + 'alpha-beta-tree.webp',
         caption: 'Alpha-beta pruning, animated on the site',
       },
       {
         heading: 'Tested against Stockfish',
-        lead: '100 games against Stockfish 18 limited to 2000 Elo, 60 s per game plus 0.6 s per move, played with cutechess-cli.',
+        lead: '100 games against Stockfish 18 limited to 2000 Elo.',
         stats: [
           { value: '73', label: 'WINS', tone: 'win' },
           { value: '6', label: 'DRAWS', tone: 'draw' },
           { value: '21', label: 'LOSSES', tone: 'loss' },
         ],
         bullets: [
-          'cutechess-cli estimates about 200 Elo above that Stockfish, roughly 2200 (likely range +122 to +279).',
-          'Perft depth 6 from the start position gives 119,060,324 nodes, matching the known count.',
-          'Native build on a Ryzen 5 5600G, one thread: about 18.4 million nodes/s in perft, 2.2 million in search. In the browser (WebAssembly): about 0.8 to 1.0 million.',
-          'About 90% of the engine is my own code. The website and deployment are about 90% AI and 10% me.',
+          'Estimated about 2200 Elo',
+          'Perft depth 6 matches the known count',
+          'Engine about 90% my code, website about 90% AI',
         ],
         image: STRANGECHESS + 'results-board.webp',
         caption: 'Replay of one of the 73 wins, from the site',
@@ -196,36 +222,36 @@ export const PROJECT_DETAILS = {
 
   'project-pirate-game': {
     title: 'LIFE OF A PIRATE',
-    card: { label:'Pirate Game', icon: 'ship' },
+    card: { label: 'Pirate Game', icon: 'ship' },
+    tags: ['Unity 6', 'First person'],
     pages: [
       {
         heading: 'A pirate ship you crew yourself',
-        lead: 'A first-person pirate game prototype in Unity 6 (URP), inspired by Sea of Thieves. A learning project about ship systems rather than a finished game.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/PirateGame', url: 'https://github.com/Jayesh-27/PirateGame' }],
-        bullets: [
-          'Steer with the wheel, raise, lower and turn the sails, drop the anchor and climb the ladders.',
-          'You can walk around the deck while the ship sails: the player rides along with whichever ship is under them.',
-          'Sails are cloth-simulated.',
+        lead: 'A first-person pirate prototype in Unity 6, inspired by Sea of Thieves.',
+        sections: [
+          {
+            heading: 'Sailing',
+            bullets: ['Steer, set the cloth sails, drop anchor', 'Walk the deck while the ship sails'],
+          },
         ],
+        links: [source('PirateGame')],
         image: PIRATE + 'ships.webp',
         caption: 'Two sloops under sail',
       },
       {
         heading: 'Cannons',
-        bullets: [
-          'Man a cannon on deck and aim it with the mouse. Each shot uses a cannonball from your inventory.',
-          'Each shot puffs launch smoke, and each cannonball explodes where it lands, turned to face the way it came.',
-        ],
+        lead: 'Man a cannon on deck and aim it with the mouse.',
+        bullets: ['Each shot uses a cannonball from your inventory', 'Smoke on launch, an explosion on impact'],
         image: PIRATE + 'cannon.webp',
         video: CLIP + 'pirate-game/cannon.mp4',
         caption: 'A cannonball hitting the other ship',
       },
       {
         heading: 'A ship that floods',
-        bullets: [
-          'The ship has its own water inside, separate from the sea.',
-          'Holes have three damage levels. Every open hole raises the water level, faster for bigger holes, until the hold is full.',
-          'Patch a hole by holding a plank on it for a few seconds, if you carry wood. Bail the water out with a bucket.',
+        lead: 'The ship has its own water inside, separate from the sea.',
+        sections: [
+          { heading: 'Damage', bullets: ['Holes have three damage levels', 'Bigger holes flood the hold faster'] },
+          { heading: 'Repair', bullets: ['Hold a plank on a hole to patch it', 'Bail the water out with a bucket'] },
         ],
         image: PIRATE + 'flood.webp',
         caption: 'Water pouring in through a hole',
@@ -235,28 +261,35 @@ export const PROJECT_DETAILS = {
 
   'project-fitverse': {
     title: 'FITVERSE',
-    card: { label:'FitVerse', icon: 'glove' },
+    card: { label: 'FitVerse', icon: 'glove' },
+    tags: ['Meta Quest', 'Unity', 'Fitness'],
     pages: [
       {
         heading: 'Boxing workouts in VR',
-        lead: 'A fitness game for Meta Quest, made in Unity 2022.3. You stand at the end of glowing lanes and box: targets fly at you, and bars come at your head to dodge.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/FitVerse', url: 'https://github.com/Jayesh-27/FitVerse' }],
-        bullets: [
-          'Targets are colour-coded, one colour per glove, so you have to punch with the right hand.',
-          'The score and the best score float in front of you. The best score is saved on the headset.',
+        lead: 'A fitness game for Meta Quest, made in Unity. Punch targets and dodge bars that fly down glowing lanes.',
+        sections: [
+          {
+            heading: 'How it plays',
+            bullets: ['One colour per glove: use the right hand', 'Your best score is saved on the headset'],
+          },
         ],
+        links: [source('FitVerse')],
         image: FITVERSE + 'main.webp',
         video: CLIP + 'fitverse/main.mp4',
         caption: 'The main game on Quest',
       },
       {
         heading: 'Scoring from punch speed',
-        bullets: [
-          'Each glove measures its own speed every frame. A target hit with the correct glove scores 10 to 100 points, rising with speed up to 6 m/s.',
-          'The wrong glove costs 100 points. Punching a dodge bar costs 250, and letting one hit your head costs 500.',
-          'Dodge bars come in three angles: flat, or tilted 45 degrees either way, so you duck or lean.',
-          'The spawner keeps a clear gap around every dodge bar, so a punch and a dodge never arrive at the same moment.',
-          'Every hit shows a floating number: green for points, red for a penalty.',
+        sections: [
+          {
+            heading: 'Points',
+            bullets: [
+              { term: 'Hit:', text: '10 to 100, faster punches score more' },
+              { term: 'Wrong glove:', text: '-100' },
+              { term: 'Dodge bar hits your head:', text: '-500' },
+            ],
+          },
+          { heading: 'Dodge bars', bullets: ['Flat or tilted 45°: duck or lean', 'Never at the same moment as a punch'] },
         ],
         image: FITVERSE + 'dodge.webp',
         video: CLIP + 'fitverse/dodge.mp4',
@@ -264,11 +297,8 @@ export const PROJECT_DETAILS = {
       },
       {
         heading: 'Telling a jab from a cross',
-        bullets: [
-          "The punch detector follows both hands relative to the body. A strike counts only if it starts from the guard position, fast enough and moving forward.",
-          'It sorts each strike into jab, cross or lead uppercut from how far the hand travels forward and up and how straight its path is, and rates its strength from its speed.',
-          'Earlier prototypes in the same project: a punching bag that scores how hard you hit it (0 to 999), and a dodge game where a thrower turns to face you and throws objects.',
-        ],
+        lead: 'A punch detector follows both hands relative to the body.',
+        bullets: ['A punch must start from the guard', 'Sorted into jab, cross or lead uppercut', 'Strength is rated from speed'],
         image: FITVERSE + 'detect.webp',
         video: CLIP + 'fitverse/detect.mp4',
         caption: 'Punch detection test: a jab recognised',
@@ -278,33 +308,29 @@ export const PROJECT_DETAILS = {
 
   'project-mr-portal': {
     title: 'MR PORTAL',
-    card: { label:'MR Portal', icon: 'portal' },
+    card: { label: 'MR Portal', icon: 'portal' },
+    tags: ['Meta Quest', 'Unity', 'Mixed reality'],
     pages: [
       {
         heading: 'A portal in your room',
-        lead: 'A mixed reality shooter for Meta Quest, made in Unity. A portal opens in front of you. Through it is a desert base, and you hold a pistol and fight through the opening.',
-        bullets: [
-          'The black around the portal is passthrough: in the headset that is your real room, which the recording does not capture.',
-        ],
+        lead: 'A mixed reality shooter for Meta Quest, made in Unity. A portal opens in your room onto a desert base.',
+        bullets: ['Hold a pistol and fight through the portal', 'The black around it is your real room (passthrough)'],
         image: MR_PORTAL + 'portal.webp',
         video: CLIP + 'mr-portal/portal.mp4',
         caption: 'Aiming through the portal',
       },
       {
         heading: 'The fight on the other side',
-        bullets: [
-          'Enemies move between crates and take cover, each with its own health bar.',
-          'A laser line shows where the pistol is pointing.',
-        ],
+        bullets: ['Enemies take cover between crates', 'Each enemy has its own health bar', 'A laser line shows where you aim'],
         image: MR_PORTAL + 'battle.webp',
         video: CLIP + 'mr-portal/battle.mp4',
         caption: 'The battlefield on the other side of the portal',
       },
       {
         heading: 'Hands and a real gun',
-        bullets: [
-          'A custom grabbing mechanic: with hand tracking you pick magazines up off a table.',
-          'A 3D-printed gun held in the hand controls the gun in the game.',
+        sections: [
+          { heading: 'Custom grabbing', bullets: ['Pick magazines up with hand tracking'] },
+          { heading: '3D-printed gun', bullets: ['A real 3D-printed gun controls the game gun'] },
         ],
         image: MR_PORTAL + 'grab.webp',
         video: CLIP + 'mr-portal/grab.mp4',
@@ -316,16 +342,18 @@ export const PROJECT_DETAILS = {
   'project-virtual-pet': {
     title: 'VIRTUAL PET',
     card: { label: 'Virtual Pet', icon: 'paw' },
+    tags: ['C++', 'OpenGL', 'Windows'],
     pages: [
       {
         heading: 'Penguins on the taskbar',
-        lead: 'A desktop pet for Windows, written in C++ with OpenGL and GLFW. Penguins move along the bottom of the screen, on top of whatever windows are open.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Virtual-Pets', url: 'https://github.com/Jayesh-27/Virtual-Pets' }],
-        bullets: [
-          'In idle mode, each penguin picks a random spot along the bottom of the screen, moves there, then picks another.',
-          'Each penguin is one PNG drawn on a textured quad. Its position and size go to the vertex shader as uniforms.',
-          'I wrote most of it over a week in May 2025. It uses GLFW for the window and input, glad to load OpenGL, and stb_image for the images.',
+        lead: 'A desktop pet for Windows in C++ and OpenGL. Penguins walk along the bottom of the screen, over your windows.',
+        sections: [
+          {
+            heading: 'Built with',
+            bullets: ['GLFW, glad and stb_image', 'Written over a week in May 2025'],
+          },
         ],
+        links: [source('Virtual-Pets')],
         image: VIRTUAL_PET + 'waddle.webp',
         video: CLIP + 'virtual-pet/waddle.mp4',
         caption: 'Idle mode: three penguins moving back and forth along the taskbar',
@@ -333,10 +361,10 @@ export const PROJECT_DETAILS = {
       {
         heading: 'A window you can click through',
         bullets: [
-          'The penguins are drawn in a borderless, transparent window the size of the screen, and the window stays on top of other windows.',
-          'Every frame the program checks whether the cursor is over a penguin. When it is not, clicks pass through the window to the desktop.',
-          'Over a penguin the window takes the mouse, and the cursor turns into a small fire image, set as a custom GLFW cursor.',
-          'Clicking a penguin switches every penguin between idle mode and run mode.',
+          'A transparent window, always on top',
+          'Clicks pass through, except on a penguin',
+          'Over a penguin, the cursor turns to fire',
+          'Click a penguin to start run mode',
         ],
         image: VIRTUAL_PET + 'click.webp',
         video: CLIP + 'virtual-pet/click.mp4',
@@ -345,9 +373,9 @@ export const PROJECT_DETAILS = {
       {
         heading: 'Running from the cursor',
         bullets: [
-          'In run mode, a penguin close to the cursor picks a new spot on the far side of it and moves there 1.5 times as fast.',
-          'Penguins only react when the cursor is in the bottom quarter of the screen, near the taskbar. Otherwise they keep wandering.',
-          'In run mode the window takes every click, so clicking a penguin again is how you hand the desktop back.',
+          'Penguins near the cursor run 1.5× as fast',
+          'They only react near the taskbar',
+          'Click a penguin again to hand back the desktop',
         ],
         image: VIRTUAL_PET + 'dodge.webp',
         video: CLIP + 'virtual-pet/dodge.mp4',
@@ -361,38 +389,41 @@ export const PROJECT_DETAILS = {
   'project-vrats': {
     title: 'VRATS',
     card: { label: 'VRATS', icon: 'helmet' },
+    tags: ['Meta Quest', 'Unity', '3D printing'],
     pages: [
       {
         heading: 'A rifle range in VR',
-        lead: "VRATS (Virtual Reality Army Training Simulator) is a .22 rifle shooting trainer for Meta Quest, made in Unity with Meta's Oculus Integration. It has three maps: Shooting Range, Moving Target and Teleport Target.",
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Virtual_Reality_Army_Training_Simulator', url: 'https://github.com/Jayesh-27/Virtual_Reality_Army_Training_Simulator' }],
-        bullets: [
-          'Pull the trigger to fire a raycast shot. A shot that hits something gets a muzzle flash, a bullet trail and a shot sound.',
-          'After a shot, squeeze and release the grip to reload. A marker on the rifle shows whether it is loaded.',
-          "Hits on the dummy's head or body show a metal impact. In the Shooting Range, Target Distance buttons move the target to short, mid or long range.",
+        lead: 'VRATS (Virtual Reality Army Training Simulator): a .22 rifle trainer for Meta Quest, made in Unity.',
+        sections: [
+          {
+            heading: 'Three maps',
+            bullets: [
+              { term: 'Shooting Range:', text: 'short, mid or long range' },
+              { term: 'Moving Target:', text: 'a sliding target' },
+              { term: 'Teleport Target:', text: 'jumps after each hit' },
+            ],
+          },
         ],
+        links: [source('Virtual_Reality_Army_Training_Simulator')],
         image: VRATS + 'range.webp',
         video: CLIP + 'vrats/range.mp4',
         caption: 'The indoor Shooting Range, just before a 5-shot test',
       },
       {
-        heading: 'Tests and moving targets',
-        bullets: [
-          'Press Start Test for a 5-shot test. Each hit leaves a marker on a small display, and Test Ended shows when it is over.',
-          'Moving Target: on an open field, the target slides back and forth between two points.',
-          'Teleport Target: during a test, every hit sends the balloon to a random spot on the field.',
-          'Every map has its own Map Selection panel, so you can switch maps without going back to the lobby.',
+        heading: 'A 3D-printed .22 rifle',
+        lead: 'The Quest controller is mounted on a 3D-printed .22 rifle, made for this game.',
+        sections: [
+          {
+            heading: 'Shooting',
+            bullets: ['Pull the trigger to fire', 'Squeeze and release the grip to reload', 'A 5-shot test marks every hit'],
+          },
         ],
-        image: VRATS + 'balloon.webp',
-        video: CLIP + 'vrats/balloon.mp4',
-        caption: 'Teleport Target: the balloon jumps after a hit',
+        image: VRATS + 'rifle.webp',
+        caption: 'The 3D-printed .22 rifle with the Quest controller',
       },
       {
         heading: 'The lobby',
-        bullets: [
-          'You start in a lobby with panels about the .22 rifle and each map, then pick a map to load it.',
-          "The lobby room and its menu panels are prefabs from Meta's Interaction SDK samples.",
-        ],
+        bullets: ['Panels about the .22 rifle and each map', 'Pick a map to load it', "Room and menus: Meta's SDK samples"],
         image: VRATS + 'lobby.webp',
         video: CLIP + 'vrats/lobby.mp4',
         caption: 'Reading about each map in the lobby',
@@ -403,28 +434,28 @@ export const PROJECT_DETAILS = {
   'project-rpg-chess': {
     title: 'RPG CHESS',
     card: { label: 'RPG Chess', icon: 'knight' },
+    tags: ['Unity', 'Hackathon', 'Chess AI'],
     pages: [
       {
         heading: 'Chess as an RPG',
-        lead: 'A third-person chess RPG I made in Unity 2022.3 (URP) for a hackathon. You walk around a dungeon-like town, talk to its characters and challenge them to chess, with pieces at stake.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/RPG-CHESS', url: 'https://github.com/Jayesh-27/RPG-CHESS' }],
-        bullets: [
-          'Before a match you bet pieces you own (pawn 1 up to queen 9). Each opponent sets the minimum value you must put up.',
-          "Win and you take the opponent's bet. Lose and your bet is gone. A draw changes nothing.",
-          'The pieces you own are your army. You set up your half of the board with them by drag and drop, and your king always stays.',
+        lead: 'A third-person chess RPG made in Unity for a hackathon. Walk a dungeon town and challenge its people.',
+        sections: [
+          {
+            heading: 'Bet your pieces',
+            bullets: ['Win their bet, or lose yours', 'The pieces you own are your army'],
+          },
         ],
+        links: [source('RPG-CHESS')],
         image: RPG_CHESS + 'bet.webp',
         video: CLIP + 'rpg-chess/bet.mp4',
         caption: 'The opponent bets a bishop and asks for at least 3 back',
       },
       {
         heading: 'A custom Dragon piece',
-        bullets: [
-          'The board and move generator are the Unity version of my StrangeChess engine, built on bitboards with magic bitboards. I added a new piece to it: the Dragon.',
-          'The Dragon moves one or two squares in a straight line, jumping over pieces, or one square diagonally.',
-          'Click a piece and each legal move shows as a see-through ghost piece. Pieces dissolve out and back in when they move, and a king in check flashes red.',
-          'The AI uses alpha-beta search with iterative deepening under a time limit. It scores material and piece-square tables, including one for the Dragon.',
-          'Each opponent has its own starting layout, thinking time and depth cap.',
+        lead: 'Built on my StrangeChess engine, with a new piece added.',
+        sections: [
+          { heading: 'The Dragon', bullets: ['Jumps 1 or 2 squares straight, or 1 diagonally'] },
+          { heading: 'The AI', bullets: ['Alpha-beta search under a time limit', 'Each opponent has its own layout and depth'] },
         ],
         image: RPG_CHESS + 'dragon.webp',
         video: CLIP + 'rpg-chess/dragon.mp4',
@@ -432,11 +463,8 @@ export const PROJECT_DETAILS = {
       },
       {
         heading: 'The town paper',
-        bullets: [
-          'Each time you put an opponent in check, the game logs it. A small Python server (FastAPI) turns those events into a gossip newspaper called Gupshup.',
-          'An LLM (Llama 3.1 8B on Groq) writes it in a sarcastic tabloid tone and picks a character portrait to go with the story.',
-          'Outside a match, the game checks every two minutes and shows a new paper if there is news. The N key opens it too.',
-        ],
+        lead: 'Put someone in check and the town gossips about it.',
+        bullets: ['A FastAPI server turns checks into news', 'An LLM writes it as a sarcastic tabloid', 'Press N to read the latest paper'],
         image: RPG_CHESS + 'newspaper.webp',
         caption: 'Gupshup, Day 3: the paper roasts Alex',
       },
@@ -446,27 +474,29 @@ export const PROJECT_DETAILS = {
   'project-casual-pirate': {
     title: 'CASUAL PIRATE',
     card: { label: 'Casual Pirate', icon: 'slingshot' },
+    tags: ['Unity 6', 'In progress'],
     pages: [
       {
         heading: 'Shooting from a raft',
-        lead: 'A casual pirate game in progress, made in Unity 6 (URP). You fire a crossbow, a slingshot and a cannon from a bamboo raft at a castle wall.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Casual-Pirate', url: 'https://github.com/Jayesh-27/Casual-Pirate' }],
-        bullets: [
-          'Press and hold to aim, drag to turn and tilt the weapon, let go to fire. A dotted line shows the arc the shot will take.',
-          'In this showcase all three weapons are live at once, so one drag aims all of them.',
-          'A different game from Life of a Pirate: there is no ship to steer or deck to walk. The only input is aiming and shooting.',
-        ],
+        lead: 'A casual pirate game in progress, in Unity 6. Fire a crossbow, slingshot and cannon at a castle wall.',
+        sections: [{ heading: 'Aiming', bullets: ['Hold and drag to aim, let go to fire', 'A dotted line shows the arc'] }],
+        links: [source('Casual-Pirate')],
         image: CASUAL_PIRATE + 'common.webp',
         video: CLIP + 'casual-pirate/common.mp4',
         caption: 'Common weapons: aiming at the wall and knocking it apart',
       },
       {
-        heading: 'Common and uncommon weapons',
-        bullets: [
-          "Each weapon's settings sit in a data asset with a tier, from common up to mythic. Common and uncommon are built so far.",
-          'Crossbow: common fires one bolt, uncommon fires three in quick succession.',
-          'Slingshot: common fires a rock, uncommon fires three forks at once, each at a slightly different angle.',
-          'Cannon: a flame burns while you aim the common one. The uncommon barrel bulges as it fires a ball about twice the size, worth double damage.',
+        heading: 'Weapon tiers',
+        lead: 'Tiers run from common to mythic. Common and uncommon are built so far.',
+        sections: [
+          {
+            heading: 'Uncommon',
+            bullets: [
+              { term: 'Crossbow:', text: 'three bolts in a row' },
+              { term: 'Slingshot:', text: 'three forks at once' },
+              { term: 'Cannon:', text: 'a ball twice the size' },
+            ],
+          },
         ],
         image: CASUAL_PIRATE + 'uncommon.webp',
         video: CLIP + 'casual-pirate/uncommon.mp4',
@@ -475,10 +505,10 @@ export const PROJECT_DETAILS = {
       {
         heading: 'Walls that break',
         bullets: [
-          'The castle walls are split into pieces with the open-source OpenFracture package. A hit switches physics on for the piece it strikes, so it falls.',
-          'Shots and hit effects come from object pools and are reused rather than created each time.',
-          'Shots fall with their own lighter gravity, and the aim line uses the same value, so the preview matches the shot.',
-          'The 3D models, water and effects are third-party assets. The weapon code is mine, written over two weeks in August 2026.',
+          'Walls are split with OpenFracture',
+          'A hit piece falls with physics',
+          'Shots and effects reuse object pools',
+          'Models, water and effects are third-party',
         ],
         image: CASUAL_PIRATE + 'walls.webp',
         video: CLIP + 'casual-pirate/walls.mp4',
@@ -490,29 +520,22 @@ export const PROJECT_DETAILS = {
   'project-web-shooter': {
     title: 'WEB SHOOTER',
     card: { label: 'Web Shooter', icon: 'crosshair' },
+    tags: ['Unity 6', 'WebGL', 'Multiplayer'],
     pages: [
       {
-        heading: 'A shooter that runs in the browser',
-        lead: 'A first-person multiplayer shooter made in Unity 6 and built for WebGL, so it runs in a browser with no install. I made it to learn how a game client and a server talk to each other.',
+        heading: 'A shooter in the browser',
+        lead: 'A multiplayer shooter in Unity 6, built for WebGL. I made it to learn how a client and a server talk.',
+        bullets: ['One desert map, with a pistol and a rifle'],
         links: [
           { label: 'Play it in your browser', text: 'webshooterclient.vercel.app', url: 'https://webshooterclient.vercel.app' },
           { label: 'Web build on GitHub', text: 'github.com/Jayesh-27/webshooterclient', url: 'https://github.com/Jayesh-27/webshooterclient' },
-        ],
-        bullets: [
-          'Players share one desert map and appear to each other as grey capsules.',
-          'You have a pistol and a rifle. Health and ammo show in the bottom corners, and your player ID shows in the top right.',
         ],
         image: WEB_SHOOTER + 'pistol.webp',
         caption: 'Holding the pistol, with another player on the left',
       },
       {
         heading: 'A small relay server',
-        bullets: [
-          'The server is 36 lines of Node.js with Express and the ws library, hosted on Render.',
-          'It keeps a set of connected clients and forwards each message to all the others. It keeps no game state of its own.',
-          'Opening its address in a browser shows that it is up and how many devices are connected.',
-          'It began as an echo test that answered every message with "Hello from server!", then became the relay.',
-        ],
+        bullets: ['36 lines of Node.js, hosted on Render', 'Forwards each message to the other players', 'Keeps no game state of its own'],
         image: WEB_SHOOTER + 'rifle.webp',
         caption: 'The rifle, with another player across the map',
       },
@@ -521,28 +544,31 @@ export const PROJECT_DETAILS = {
 
   'project-cookie-gambit': {
     title: 'COOKIE GAMBIT',
-    card: { label: 'Cookie Gambit (WIP)', icon: 'cookie' },
+    card: { label: 'Cookie Gambit', icon: 'cookie' },
+    tags: ['Unity 6', 'Game jam', 'In development'],
     pages: [
       {
-        heading: 'Poisoned cookies (in development)',
-        lead: 'An unfinished Unity 6 game, still in development. It began at Brackeys Game Jam in August 2025. Four players share a table of cookies: first they take turns using tools on the cookies, then they take turns eating them, trying not to eat the poisoned ones.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Cookie-Gambit', url: 'https://github.com/Jayesh-27/Cookie-Gambit' }],
-        bullets: [
-          'The table has six cookie slots. 4 to 6 of them get a random cookie, and each player gets 2 random tools. Both are picked by rarity weights.',
-          'Phase one: click one of your tools, then click a cookie to use it on. Phase two: click a cookie to eat it.',
-          'You start with 4 health. Eating a poisoned cookie costs 1, and a healing one gives 1 back.',
+        heading: 'Poisoned cookies',
+        lead: 'A Unity 6 game, still in development, begun at Brackeys Game Jam 2025. Four players, a table of cookies.',
+        sections: [
+          {
+            heading: 'Two phases',
+            bullets: [
+              { term: 'Tools:', text: 'take turns using tools on cookies' },
+              { term: 'Eating:', text: 'take turns eating, avoid poison' },
+            ],
+          },
         ],
+        links: [source('Cookie-Gambit')],
         image: COOKIE_GAMBIT + 'table.webp',
         caption: 'The table, cookies and a potion (work in progress)',
       },
       {
-        heading: 'Tools, turns and the camera',
-        bullets: [
-          "The tools: a Cookie Inspector that types out a cookie's type, Poison and Healing Potions, and a Swap Tool that lifts two cookies and swaps them.",
-          'Tools and cookies are picked with mouse raycasts: first the tool, then the cookie.',
-          'The camera follows the mouse within a fixed range and rolls up to 15 degrees when you look toward the top corners.',
-          "In phase one, a player whose turn it isn't is turned away from the table with a random tilt, then turned back when their turn comes.",
-          'Still being built: turns, the switch to phase two and the end of a game are not wired up yet, the other three players have no logic, and five tools are placeholders.',
+        heading: 'Tools and health',
+        sections: [
+          { heading: 'Tools', bullets: ['A Cookie Inspector shows its type', 'Potions, and a tool to swap cookies'] },
+          { heading: 'Health', bullets: ['Start with 4: poison -1, healing +1'] },
+          { heading: 'Still to build', bullets: ['Turns, game end and the other players'] },
         ],
         image: COOKIE_GAMBIT + 'table.webp',
         caption: 'Work in progress',
@@ -553,16 +579,13 @@ export const PROJECT_DETAILS = {
   'project-brightness': {
     title: 'BRIGHTNESS',
     card: { label: 'Brightness', icon: 'sun' },
+    tags: ['Unity', 'ESP8266', 'Hardware'],
     pages: [
       {
-        heading: 'Brightness',
-        lead: 'A small Unity prototype called Brightness Control. A slider in the scene sends its value over UDP to an ESP8266 board, and a real bulb on the desk dims and brightens with it.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Brightness', url: 'https://github.com/Jayesh-27/Brightness' }],
-        bullets: [
-          'Built in Unity 2022.3.15f1 with one scene and one script, UDPSender.',
-          'The slider runs from 0 to 100 in whole steps and starts at 100.',
-          'In the demo the slider floats in passthrough, above the bulb it controls.',
-        ],
+        heading: 'A real bulb, a virtual slider',
+        lead: 'A Unity prototype: a slider in the headset dims and brightens a real bulb through an ESP8266 board.',
+        bullets: ['The slider floats in passthrough', 'It runs from 0 to 100'],
+        links: [source('Brightness')],
         image: BRIGHTNESS + 'slider.webp',
         video: CLIP + 'brightness/slider.mp4',
         caption: 'Dragging the slider in the headset',
@@ -570,10 +593,9 @@ export const PROJECT_DETAILS = {
       {
         heading: 'How it works',
         bullets: [
-          "Every frame, UDPSender sends the slider's value to the ESP8266 as a 4-byte integer over UDP.",
-          "The board's IP address and port (8888) are Inspector fields on a Brightness Controller object, so the target can change without code edits.",
-          'The slider sits on a world-space canvas in the scene.',
-          'Only the Unity side is in the repo. The code running on the ESP8266 is not included.',
+          'Every frame, the value goes out over UDP',
+          'The board address is an Inspector field',
+          'Only the Unity side is in the repo',
         ],
         image: BRIGHTNESS + 'room.webp',
         video: CLIP + 'brightness/room.mp4',
@@ -585,28 +607,20 @@ export const PROJECT_DETAILS = {
   'project-circular-tennis': {
     title: 'CIRCULAR TENNIS',
     card: { label: 'Circular Tennis', icon: 'racket' },
+    tags: ['Unity 6', 'Game jam'],
     pages: [
       {
-        heading: 'Table tennis on a round table',
-        lead: 'A game jam game made in 24 hours in January 2026, in Unity 6. You play a computer opponent across a round table, and the net keeps turning so it always sits between the two of you.',
-        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/CircularTennis', url: 'https://github.com/Jayesh-27/CircularTennis' }],
-        bullets: [
-          'Both players move by circling the table. You steer left and right; the opponent circles toward the ball.',
-          'You aim with the mouse: a marker slides over the table, and a click while the ball is in reach sends it there.',
-          'Each shot is worked out so the ball lands on the marker 0.8 seconds later.',
-        ],
+        heading: 'Table tennis, but round',
+        lead: 'A 24-hour game jam game in Unity 6. The net keeps turning so it stays between you and the computer.',
+        sections: [{ heading: 'Controls', bullets: ['Circle the table left and right', 'Aim with the mouse, click to hit'] }],
+        links: [source('CircularTennis')],
         image: CIRCULAR_TENNIS + 'rally.webp',
         video: CLIP + 'circular-tennis/rally.mp4',
         caption: 'A rally, with the net turning between the players',
       },
       {
-        heading: 'Points, the clock and the finish',
-        bullets: [
-          'A match runs on a 60-second clock, shown between the two scores.',
-          'Before each point a 3, 2, 1 countdown freezes both players and hides the ball.',
-          'When a rally ends, the point goes against whoever hit the ball last.',
-          'When the clock runs out, the end screen shows who won.',
-        ],
+        heading: 'Points and the clock',
+        bullets: ['A match lasts 60 seconds', 'A 3, 2, 1 countdown before each point', 'The last player to hit loses the point'],
         image: CIRCULAR_TENNIS + 'win.webp',
         video: CLIP + 'circular-tennis/win.mp4',
         caption: 'The end of a match',
@@ -614,29 +628,31 @@ export const PROJECT_DETAILS = {
     ],
   },
 
-  'project-mediapipe-pose': {
-    title: 'MEDIAPIPE POSE GAME',
-    card: { label: 'MediaPipe Pose Game', icon: 'pose' },
+  'project-hole-in-the-wall': {
+    title: 'HOLE IN THE WALL',
+    card: { label: 'Hole in the Wall', icon: 'wall' },
+    tags: ['Unity', 'MediaPipe', 'Webcam'],
     pages: [
       {
-        heading: 'Hole in the wall, with your body',
-        lead: 'A Unity mini-game played with your whole body. MediaPipe tracks your pose from a webcam, and a figure in the game copies it.',
-        bullets: [
-          'Each wall has a body-shaped hole cut in it.',
-          'Strike the same pose as the hole to get through.',
-          'No controller or headset: a webcam is the only input.',
-        ],
+        heading: 'Fit through the wall',
+        lead: 'A Unity mini-game played with your whole body. MediaPipe tracks your pose from a webcam.',
+        bullets: ['Each wall has a body-shaped hole', 'Match the pose to get through', 'A webcam is the only input'],
         image: MEDIAPIPE + 'wall.webp',
         video: CLIP + 'mediapipe/wall.mp4',
         caption: 'Matching the pose cut into the wall',
       },
+    ],
+  },
+
+  'project-motion-copy': {
+    title: 'MOTION COPY',
+    card: { label: 'Motion Copy', icon: 'pose' },
+    tags: ['MediaPipe', 'Motion tracking'],
+    pages: [
       {
         heading: 'A character that moves like you',
-        lead: 'The same MediaPipe tracking drives a rigged 3D character, so it follows a real person moving in front of the camera.',
-        bullets: [
-          'The red markers show the tracked joints (hands, elbows, knees and feet) driving the character.',
-          'Raised arms, steps and turns of the body carry over as the person moves.',
-        ],
+        lead: 'MediaPipe tracks a person on camera, and a rigged 3D character copies their movement.',
+        bullets: ['Red markers show the tracked joints', 'Arms, steps and turns carry over'],
         image: MEDIAPIPE + 'character.webp',
         video: CLIP + 'mediapipe/character.mp4',
         caption: 'The character following a person on camera',
@@ -647,15 +663,13 @@ export const PROJECT_DETAILS = {
   'project-vr-chess': {
     title: 'VR CHESS',
     card: { label: 'VR Chess', icon: 'knight' },
+    tags: ['Unity', 'Meta XR SDK', 'Chess engine'],
     pages: [
       {
-        heading: 'Chess in VR against StrangeChess',
-        lead: 'Chess in VR against StrangeChess, the chess engine written from scratch in C# (it has its own page). Made in Unity with the Meta XR SDK.',
-        links: [{ label: 'Source code on GitHub', text: 'StrangeChess, branch EngineInUnity', url: 'https://github.com/Jayesh-27/StrangeChess/tree/EngineInUnity' }],
-        bullets: [
-          'You move the pieces by hand with Quest controllers, and the engine answers on the same board.',
-          'It lives in the Unity project the engine began in, before it was split out as a standalone engine.',
-        ],
+        heading: 'Chess in VR',
+        lead: 'Play chess in VR against StrangeChess, my own engine. Made in Unity with the Meta XR SDK.',
+        bullets: ['Move the pieces with Quest controllers', 'The engine answers on the same board'],
+        links: [source('StrangeChess/tree/EngineInUnity', 'StrangeChess, branch EngineInUnity')],
         image: VR_CHESS + 'play.webp',
         video: CLIP + 'vr-chess/play.mp4',
         caption: 'Moving a piece with the controllers',
@@ -666,14 +680,12 @@ export const PROJECT_DETAILS = {
   'project-servo': {
     title: 'SERVO FROM UNITY',
     card: { label: 'Servo from Unity', icon: 'servo' },
+    tags: ['Unity', 'Hardware'],
     pages: [
       {
-        heading: 'A real motor driven by Unity',
-        lead: 'A hardware test: a servo motor in the hand turns along with a character animated in Unity.',
-        bullets: [
-          "As the character's arm moves on screen, the servo arm turns with it.",
-          'The scene runs in the Unity editor while the motor moves in the real world.',
-        ],
+        heading: 'A real motor, moved by Unity',
+        lead: 'A hardware test: a servo motor turns along with a character animated in Unity.',
+        bullets: ["The servo follows the character's arm", 'The scene runs in the Unity editor'],
         image: SERVO + 'arm.webp',
         video: CLIP + 'servo/arm.mp4',
         caption: 'The servo following the animation',
@@ -684,15 +696,20 @@ export const PROJECT_DETAILS = {
   'project-age-of-surviving': {
     title: 'AGE OF SURVIVING',
     card: { label: 'Age of Surviving', icon: 'shield' },
+    tags: ['Game jam', 'Endless runner'],
     pages: [
       {
         heading: 'Send soldiers up the road',
-        lead: 'A game jam game: a simple endless runner where you build an army of two kinds of soldier and command them with three orders.',
-        bullets: [
-          'Spawn Fighters to take on the enemy, or Collectors, who wear backpacks.',
-          'Fighters drop coins as they fight, and Collectors pick them up.',
-          'Coins pay for more soldiers, so the two kinds keep each other going.',
-          'Three orders for the whole army: Defend, Hold and Attack.',
+        lead: 'A game jam endless runner. Build an army of two soldier types and command it.',
+        sections: [
+          {
+            heading: 'Two soldiers',
+            bullets: [
+              { term: 'Fighters', text: 'fight and drop coins' },
+              { term: 'Collectors', text: 'pick the coins up' },
+            ],
+          },
+          { heading: 'Three orders', bullets: ['Defend, Hold and Attack'] },
         ],
         image: AGE_OF_SURVIVING + 'battle.webp',
         video: CLIP + 'age-of-surviving/battle.mp4',
