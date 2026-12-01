@@ -151,8 +151,8 @@ export function setupHeadsetView(introFinished) {
   const menu = document.querySelector('.vr-menu');
   const flatMenu = createMenuFallback({ view, image, menu });
   // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
-  // project list that was picked (Top Projects or Projects).
-  let activeList = 'top-projects';
+  // project list.
+  let activeList = 'projects';
   const project = createProjectPage({
     view,
     image,

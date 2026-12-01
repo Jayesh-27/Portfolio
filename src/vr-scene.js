@@ -28,7 +28,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LENS, lensRects } from './lens-geometry.js';
-import { PROJECT_DETAILS } from './project-data.js';
+import { PROJECT_DETAILS, PROJECT_ORDER } from './project-data.js';
 import { PROJECT_LISTS } from './project-lists.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
@@ -313,14 +313,79 @@ const ICONS = {
     }
     ctx.stroke();
   },
-  'top-projects'(ctx) {
-    // A five-pointed star.
+  paw(ctx) {
+    // A paw print: a rounded pad and four toes.
+    ctx.beginPath();
+    ctx.moveTo(0, 0.04);
+    ctx.bezierCurveTo(0.42, 0.04, 0.62, 0.52, 0.42, 0.74);
+    ctx.bezierCurveTo(0.24, 0.92, -0.24, 0.92, -0.42, 0.74);
+    ctx.bezierCurveTo(-0.62, 0.52, -0.42, 0.04, 0, 0.04);
+    ctx.stroke();
+    for (const [x, y, r] of [[-0.66, -0.2, 0.17], [-0.26, -0.58, 0.18], [0.26, -0.58, 0.18], [0.66, -0.2, 0.17]]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  },
+  racket(ctx) {
+    // A table tennis bat and a ball.
+    ctx.beginPath();
+    ctx.ellipse(-0.12, -0.2, 0.5, 0.56, -0.5, 0, Math.PI * 2);
+    ctx.moveTo(0.16, 0.26);
+    ctx.lineTo(0.5, 0.82);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0.66, -0.56, 0.14, 0, Math.PI * 2);
+    ctx.stroke();
+  },
+  pose(ctx) {
+    // A stick figure with both arms up, tracked joints as dots.
+    ctx.beginPath();
+    ctx.arc(0, -0.7, 0.18, 0, Math.PI * 2);
+    ctx.moveTo(0, -0.5);
+    ctx.lineTo(0, 0.2);
+    ctx.lineTo(-0.38, 0.9);
+    ctx.moveTo(0, 0.2);
+    ctx.lineTo(0.38, 0.9);
+    ctx.moveTo(-0.72, -0.82);
+    ctx.lineTo(-0.36, -0.3);
+    ctx.lineTo(0.36, -0.3);
+    ctx.lineTo(0.72, -0.82);
+    ctx.stroke();
+    for (const [x, y] of [[-0.36, -0.3], [0.36, -0.3], [0, 0.2]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 0.07, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  },
+  servo(ctx) {
+    // A servo motor: the body, its mounting tabs and the arm on top.
+    ctx.beginPath();
+    ctx.rect(-0.5, -0.3, 1, 0.9);
+    ctx.moveTo(-0.8, -0.1);
+    ctx.lineTo(0.8, -0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-0.15, -0.5, 0.14, 0, Math.PI * 2);
+    ctx.moveTo(-0.15, -0.5);
+    ctx.lineTo(0.62, -0.86);
+    ctx.stroke();
+  },
+  shield(ctx) {
+    // A shield with a star: Defend, Hold, Attack.
+    ctx.beginPath();
+    ctx.moveTo(0, -0.9);
+    ctx.lineTo(0.72, -0.62);
+    ctx.bezierCurveTo(0.72, 0.1, 0.5, 0.6, 0, 0.92);
+    ctx.bezierCurveTo(-0.5, 0.6, -0.72, 0.1, -0.72, -0.62);
+    ctx.closePath();
+    ctx.stroke();
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
       const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-      const radius = i % 2 ? 0.4 : 0.95;
+      const radius = i % 2 ? 0.16 : 0.36;
       const x = Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius + 0.06;
+      const y = Math.sin(angle) * radius - 0.04;
       if (i) ctx.lineTo(x, y);
       else ctx.moveTo(x, y);
     }
@@ -793,6 +858,30 @@ function drawPage(ctx, w, h, layout, page, index, count, unit) {
   }
 }
 
+// A paged list's footer, drawn on the panel itself: "2 / 3" and a dot per page, between the arrows
+// (the same look and place as a project's page counter).
+function drawListFooter(ctx, w, h, layout, index, count) {
+  const unit = w / layout.width;
+  const footerHeight = PAGE_FOOTER * unit;
+  const footerTop = h - (PAGE_BOTTOM * unit) - footerHeight;
+  const centerX = w / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(225, 235, 255, 0.82)';
+  ctx.font = font(700, 0.028 * unit);
+  spacedText(ctx, `${index + 1} / ${count}`, centerX, footerTop + footerHeight * 0.34, 0.002 * unit, 'center');
+  const pitch = 0.032 * unit;
+  const dotY = footerTop + footerHeight * 0.74;
+  for (let i = 0; i < count; i++) {
+    const x = centerX + (i - (count - 1) / 2) * pitch;
+    const active = i === index;
+    const dotWidth = active ? 0.026 * unit : 0.0125 * unit;
+    roundedRect(ctx, x - dotWidth / 2, dotY - 0.0062 * unit, dotWidth, 0.0124 * unit, 0.0062 * unit);
+    ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.3)';
+    ctx.fill();
+  }
+}
+
 function makePageTexture(boxWidth, boxHeight, draw) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
@@ -810,18 +899,23 @@ function makePageTexture(boxWidth, boxHeight, draw) {
   return { texture, paint };
 }
 
-// What the panel shows. The first panel is the main menu; clicking Top Projects or Projects swaps in that
-// list (project-lists.js), and clicking a project with pages (project-data.js) swaps in its pages.
-const PLACEHOLDER_ICONS = ['projects', 'skills', 'experience', 'about', 'contact', 'resume'];
+// What the panel shows. The first panel is the main menu; clicking Projects swaps in the list
+// (project-lists.js), and clicking a project (project-data.js) swaps in its pages.
+// The list shows six cards a page (the grid is 3 x 2 wide, 2 x 3 tall) and pages through the rest.
+const CARDS_PER_PAGE = 6;
+// A project's list: its `list` id if it has one, otherwise the Projects list.
+const listOf = detail => detail.list ?? 'projects';
+function listProjectIds(listId) {
+  const ids = Object.keys(PROJECT_DETAILS).filter(id => listOf(PROJECT_DETAILS[id]) === listId);
+  // PROJECT_ORDER first, in its order; anything it leaves out follows.
+  const rank = id => {
+    const index = PROJECT_ORDER.indexOf(id);
+    return index < 0 ? PROJECT_ORDER.length : index;
+  };
+  return ids.sort((a, b) => rank(a) - rank(b));
+}
 function listCards(listId) {
-  const cards = Object.entries(PROJECT_DETAILS)
-    .filter(([, detail]) => detail.list === listId)
-    .map(([id, detail]) => ({ id, label: detail.card.label, icon: detail.card.icon }));
-  // Six cards fill the grid; an empty slot stays a numbered placeholder until the owner names a project.
-  for (let index = cards.length; index < 6; index++) {
-    cards.push({ id: `${listId}-${index + 1}`, label: `Project 0${index + 1}`, icon: PLACEHOLDER_ICONS[index] });
-  }
-  return cards;
+  return listProjectIds(listId).map(id => ({ id, label: PROJECT_DETAILS[id].card.label, icon: PROJECT_DETAILS[id].card.icon }));
 }
 
 // ---- Scene ----------------------------------------------------------------------------------------
@@ -854,12 +948,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
     CONTENT[id] = { title: list.title, subtitle: '', back: true, list: true, items: listCards(id) };
   }
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
-    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [], parent: detail.list };
+    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [], parent: listOf(detail) };
   }
   let items = [];
   let contentId = 'menu';
   let builtContent = '';
   let pageIndex = 0; // which page of a project is showing
+  let listPage = 0; // which page of the list shows; kept while a project is open, so Back returns to it
   let pageDirection = 1; // which way the last page turn went, for the slide-in
   let pageFade = 1; // 0 -> 1 after a page turn, so the new page eases in
   let itemFade = 1; // the same for the buttons after the panel swaps between a list and a project
@@ -870,27 +965,40 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let pagePaint = null;
   const isProject = id => Boolean(CONTENT[id]?.pages);
   const isList = id => Boolean(CONTENT[id]?.list);
+  const listPageCount = id => Math.max(1, Math.ceil(CONTENT[id].items.length / CARDS_PER_PAGE));
+  // Prev / next and a page counter: a project's pages, or a list with more than one page of cards.
+  const pageCount = () => {
+    const content = CONTENT[contentId];
+    if (content.pages) return content.pages.length;
+    return isList(contentId) ? listPageCount(contentId) : 1;
+  };
+  const isPaged = () => pageCount() > 1 || isProject(contentId);
   const pageStatus = document.createElement('p');
   pageStatus.setAttribute('role', 'status');
   pageStatus.setAttribute('aria-live', 'polite');
 
   // Swap what the panel offers, keeping the real (visually hidden) buttons in step for keyboards.
   function applyContent(id, { fade = false } = {}) {
+    // Coming from the menu, a list starts on its first page; coming back from a project, it stays put.
+    if (isList(id) && !isProject(contentId)) listPage = 0;
+    if (isList(id)) listPage = Math.min(listPage, listPageCount(id) - 1);
     contentId = id;
     builtContent = ''; // the panel meshes belong to the old items; rebuild on the next layout
-    pageIndex = 0;
+    pageIndex = isList(id) ? listPage : 0;
     pageDirection = 1;
     pageFade = fade ? 0 : 1;
     itemFade = fade ? 0 : 1;
     makeItems();
-    // Fetch a list's project images as soon as the list (or one of its projects) shows, so pages open
-    // with them ready.
-    const listId = isList(id) ? id : CONTENT[id].parent;
-    if (listId) {
-      for (const detail of Object.values(PROJECT_DETAILS)) {
-        if (detail.list !== listId) continue;
-        for (const page of detail.pages) if (page.image) loadImage(page.image);
-      }
+    preloadListPage();
+  }
+
+  // Fetch the images of the projects on the list page in view, so their pages open with them ready.
+  function preloadListPage() {
+    const listId = isList(contentId) ? contentId : CONTENT[contentId].parent;
+    if (!listId) return;
+    const start = listPage * CARDS_PER_PAGE;
+    for (const card of CONTENT[listId].items.slice(start, start + CARDS_PER_PAGE)) {
+      for (const page of PROJECT_DETAILS[card.id].pages) if (page.image) loadImage(page.image);
     }
   }
 
@@ -911,6 +1019,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
         { id: 'next', label: 'Next page', kind: 'arrow' },
         { id: 'back', label: `‹  ${PROJECT_LISTS[content.parent].label}`, kind: 'back' },
       ];
+    } else if (content.list) {
+      // One page of cards, then prev / next when there is more than one page.
+      const start = pageIndex * CARDS_PER_PAGE;
+      defs = [
+        ...content.items.slice(start, start + CARDS_PER_PAGE),
+        ...(listPageCount(contentId) > 1
+          ? [{ id: 'prev', label: 'Previous page of projects', kind: 'arrow' }, { id: 'next', label: 'Next page of projects', kind: 'arrow' }]
+          : []),
+        { id: 'back', label: '‹  Back', kind: 'back' },
+      ];
     } else {
       defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
     }
@@ -930,14 +1048,19 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // The arrows go dim at the first and last page; the hidden buttons say so too.
   function syncPageState() {
     const pages = CONTENT[contentId].pages;
-    if (!pages) return;
-    // The page itself is drawn into a texture, so screen readers get its words (and the page number) here.
-    const page = pages[pageIndex];
-    pageStatus.textContent = `${CONTENT[contentId].title}, page ${pageIndex + 1} of ${pages.length}. ${page.heading}. ${page.lead ?? ''} ${(page.links ?? []).map((link) => `${link.label}: ${link.text}.`).join(' ')} ${(page.bullets ?? []).join(' ')}`;
+    if (!isPaged()) return;
+    const count = pageCount();
+    if (pages) {
+      // The page itself is drawn into a texture, so screen readers get its words (and the page number) here.
+      const page = pages[pageIndex];
+      pageStatus.textContent = `${CONTENT[contentId].title}, page ${pageIndex + 1} of ${pages.length}. ${page.heading}. ${page.lead ?? ''} ${(page.links ?? []).map((link) => `${link.label}: ${link.text}.`).join(' ')} ${(page.bullets ?? []).join(' ')}`;
+    } else {
+      pageStatus.textContent = `${PROJECT_LISTS[contentId].label}, page ${pageIndex + 1} of ${count}.`;
+    }
     if (!pageStatus.isConnected) menu.append(pageStatus);
     for (const item of items) {
       if (item.id === 'prev') item.disabled = pageIndex <= 0;
-      if (item.id === 'next') item.disabled = pageIndex >= pages.length - 1;
+      if (item.id === 'next') item.disabled = pageIndex >= count - 1;
       if (item.kind === 'arrow') item.button.setAttribute('aria-disabled', String(item.disabled));
     }
   }
@@ -1076,11 +1199,15 @@ export async function createVRScene({ view, image, menu, onLost }) {
     builtContent = contentId;
     const content = CONTENT[contentId];
     layout = LAYOUTS[name];
+    const listPaged = Boolean(content.list) && pageCount() > 1;
     const baseWidth = 1024;
     const background = new Mesh(
       new PlaneGeometry(layout.width, layout.height),
       new MeshBasicMaterial({
-        map: makeTexture(baseWidth, baseWidth * layout.height / layout.width, (ctx, w, h) => drawPanel(ctx, w, h, layout, content)),
+        map: makeTexture(baseWidth, baseWidth * layout.height / layout.width, (ctx, w, h) => {
+          drawPanel(ctx, w, h, layout, content);
+          if (listPaged) drawListFooter(ctx, w, h, layout, pageIndex, pageCount());
+        }),
         transparent: true,
         depthWrite: false,
       }),
@@ -1127,7 +1254,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
     const gap = layout.columns === 3 ? 0.045 : 0.05;
     const gridWidth = layout.width - pad * 2;
-    const gridHeight = layout.height - layout.header - pad * 0.8 - gap * 0.5;
+    // A paged list keeps a footer row free for its arrows and page counter.
+    const footer = listPaged ? PAGE_FOOTER + PAGE_BOTTOM - pad * 0.8 + gap * 0.5 : 0;
+    const gridHeight = layout.height - layout.header - pad * 0.8 - gap * 0.5 - footer;
     const buttonWidth = (gridWidth - gap * (layout.columns - 1)) / layout.columns;
     const buttonHeight = (gridHeight - gap * (layout.rows - 1)) / layout.rows;
     const top = layout.height / 2 - layout.header - gap * 0.5;
@@ -1415,16 +1544,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Build the new items' rectangles first: focusing a button aims the ray at its rectangle.
     if (running) layoutScene();
     if (aimMode === 'keyboard') {
-      (items.find(item => item.id === 'next') ?? items[0])?.button.focus({ preventScroll: true });
+      ((isProject(contentId) && items.find(item => item.id === 'next')) || items[0])?.button.focus({ preventScroll: true });
     }
   }
 
   function turnPage(step) {
-    const pages = CONTENT[contentId].pages;
-    if (!pages) return false;
-    const next = MathUtils.clamp(pageIndex + step, 0, pages.length - 1);
+    if (!isPaged()) return false;
+    const next = MathUtils.clamp(pageIndex + step, 0, pageCount() - 1);
     if (next === pageIndex) return true;
     pageIndex = next;
+    if (isList(contentId)) {
+      listPage = next;
+      itemFade = reducedMotion.matches ? 1 : 0; // the new cards ease in
+      preloadListPage();
+    }
     pageDirection = step > 0 ? 1 : -1;
     pageFade = reducedMotion.matches ? 1 : 0;
     // Each page has its own links, so the buttons are rebuilt; keep keyboard focus on the same button.
@@ -1446,6 +1579,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
       else if (item.id === 'next') turnPage(1);
       else if (item.id === 'prev') turnPage(-1);
       else if (item.id === 'back') openContent(CONTENT[contentId].parent);
+      return;
+    }
+    if (item.kind === 'arrow') {
+      turnPage(item.id === 'next' ? 1 : -1);
       return;
     }
     if (isProject(item.id)) openContent(item.id);
@@ -1614,7 +1751,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   };
 
   const onPageKey = event => {
-    if (!isProject(contentId) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!isPaged() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (menu.contains(event.target)) return; // the hidden buttons handle their own arrow keys
     if (event.key === 'ArrowRight') {
       event.preventDefault();

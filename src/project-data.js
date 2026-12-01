@@ -1,5 +1,10 @@
-// Project write-ups shown as pages inside the VR panel. `list` says which menu list holds the project
-// ('top-projects' or 'projects', see project-lists.js); within a list, entries are in card order.
+// Project write-ups shown as pages inside the VR panel, reached from the Projects list.
+//
+// To add a project: add an entry to PROJECT_DETAILS (title, card label + icon, pages) and put its id in
+// PROJECT_ORDER. To remove one, delete both. To reorder, move ids in PROJECT_ORDER; the list pages itself
+// six cards at a time, so any number of projects works. An entry missing from PROJECT_ORDER still shows,
+// after the ordered ones.
+//
 // Keep every line factual and checked against the project's own source, README or demo video: no
 // invented numbers or claims. Each project's images live in public/img/projects/<name>/.
 //
@@ -16,6 +21,10 @@
 //   Controlling in game Gun"). No repo of his holds this build, so no technique claims and no link.
 // - Pirate Game: README and source of github.com/Jayesh-27/PirateGame. The ocean is a third-party asset
 //   (Crest), so it is not claimed.
+// - Virtual Pet: github.com/Jayesh-27/Virtual-Pets, all four branches (master = backup-full-2026-12-01 is
+//   the most complete; dev1 and master-backup-2026-12-01 hold the May 2025 single-penguin version), and
+//   the owner's "Virtual Pet" video. Not claimed: the penguin and fire images (origin unknown), GLFW,
+//   glad, stb_image, and the shader/buffer wrapper classes (a common tutorial layout).
 // Projects list (checked 2026-12-01):
 // - VRATS: README, source, scenes and git history of github.com/Jayesh-27/Virtual_Reality_Army_Training_Simulator
 //   (5 commits, the first a bulk import, so git does not settle authorship; the copy credits no one) and
@@ -33,26 +42,69 @@
 //   server.js and git history of private Jayesh-27/webshooterserver, and the owner's two screenshots.
 //   The weapons (Big Rook Games pack), NativeWebSocket and the map art are not claimed.
 // - Cookie Gambit: github.com/Jayesh-27/Cookie-Gambit, all branches. Eating and the turn-away rotation are
-//   only on branch Dev1_AI, the Healing Potion only on Dev2. The 3D models are third-party. No media yet.
+//   only on branch Dev1_AI, the Healing Potion only on Dev2. The 3D models are third-party. The local project (C:\Unity\UnityProjects\Cookie-Gambit, branch
+//   Dev1_AI) has no uncommitted script changes. Image: the owner's editor screenshot, cropped to the scene.
+//   The owner says the game is still in development (2026-12-01).
 // - Brightness: github.com/Jayesh-27/Brightness (Assets/UDPSender.cs, SampleScene, ProjectSettings), 3
-//   commits, all his. No media exists yet; the ESP8266 side is not in any repo.
+//   commits, all his, and the owner's "Brightness_Control - Trim" video (clips muted, cut before its
+//   end logo). The ESP8266 side is not in any repo.
+// Added 2026-12-01 (the owner supplied the videos and the game ideas):
+// - Circular Tennis: github.com/Jayesh-27/CircularTennis (2 commits, Jan 2026, Unity 6000.1.5f1; scripts
+//   TableNetScript, PlayerController, PlayerAimController, EnemyController, scoreboard, StartGame) and the
+//   owner's "Circular Tennis" video (cut before the desktop shows at the end). Particle pack not claimed.
+// - MediaPipe Pose Game: no repo; the owner's two screen recordings (hole in the wall, character
+//   following a person). Only the game side is used: the webcam feed showing his room is cropped out.
+// - VR Chess: the owner's "Strange Chess" video (two Unity editors; only the left VR view is used) and
+//   branch EngineInUnity of github.com/Jayesh-27/StrangeChess (Meta XR settings in Assets/Resources).
+// - Servo from Unity: no repo; the owner's "Controling Servo Motor from Unity" video, cropped so the
+//   desk does not show (his request). How the servo is connected is not shown, so not claimed.
+// - Age of Surviving: no code; the owner's description and his "Age of Surviving" video. On-screen
+//   orders are Defend, Hold and Attack.
 const PARTY = '/img/projects/party-games/';
 const STRANGECHESS = '/img/projects/strangechess/';
 const FITVERSE = '/img/projects/fitverse/';
 const MR_PORTAL = '/img/projects/mr-portal/';
 const PIRATE = '/img/projects/pirate-game/';
+const VIRTUAL_PET = '/img/projects/virtual-pet/';
 const VRATS = '/img/projects/vrats/';
 const RPG_CHESS = '/img/projects/rpg-chess/';
 const CASUAL_PIRATE = '/img/projects/casual-pirate/';
 const WEB_SHOOTER = '/img/projects/web-shooter/';
+const BRIGHTNESS = '/img/projects/brightness/';
+const COOKIE_GAMBIT = '/img/projects/cookie-gambit/';
+const CIRCULAR_TENNIS = '/img/projects/circular-tennis/';
+const MEDIAPIPE = '/img/projects/mediapipe/';
+const VR_CHESS = '/img/projects/vr-chess/';
+const SERVO = '/img/projects/servo/';
+const AGE_OF_SURVIVING = '/img/projects/age-of-surviving/';
 // Short muted clips cut from the same videos. A page with `video` plays it over its `image` (the
 // still is the poster, and what reduced-motion visitors see). Files in public/video/projects/<name>/.
 const CLIP = '/video/projects/';
 
+// Card order in the Projects list. The first six (the first list page) are the owner's top projects.
+export const PROJECT_ORDER = [
+  'project-party-games',
+  'project-strangechess',
+  'project-pirate-game',
+  'project-fitverse',
+  'project-mr-portal',
+  'project-virtual-pet',
+  'project-vrats',
+  'project-rpg-chess',
+  'project-casual-pirate',
+  'project-web-shooter',
+  'project-cookie-gambit',
+  'project-brightness',
+  'project-circular-tennis',
+  'project-mediapipe-pose',
+  'project-vr-chess',
+  'project-servo',
+  'project-age-of-surviving',
+];
+
 export const PROJECT_DETAILS = {
   'project-party-games': {
     title: 'PARTY GAMES',
-    list: 'top-projects',
     card: { label:'Party Games', icon: 'party' },
     pages: [
       {
@@ -96,7 +148,6 @@ export const PROJECT_DETAILS = {
 
   'project-strangechess': {
     title: 'STRANGECHESS',
-    list: 'top-projects',
     card: { label:'StrangeChess', icon: 'chess' },
     pages: [
       {
@@ -145,7 +196,6 @@ export const PROJECT_DETAILS = {
 
   'project-pirate-game': {
     title: 'LIFE OF A PIRATE',
-    list: 'top-projects',
     card: { label:'Pirate Game', icon: 'ship' },
     pages: [
       {
@@ -185,7 +235,6 @@ export const PROJECT_DETAILS = {
 
   'project-fitverse': {
     title: 'FITVERSE',
-    list: 'top-projects',
     card: { label:'FitVerse', icon: 'glove' },
     pages: [
       {
@@ -229,7 +278,6 @@ export const PROJECT_DETAILS = {
 
   'project-mr-portal': {
     title: 'MR PORTAL',
-    list: 'top-projects',
     card: { label:'MR Portal', icon: 'portal' },
     pages: [
       {
@@ -265,11 +313,53 @@ export const PROJECT_DETAILS = {
     ],
   },
 
+  'project-virtual-pet': {
+    title: 'VIRTUAL PET',
+    card: { label: 'Virtual Pet', icon: 'paw' },
+    pages: [
+      {
+        heading: 'Penguins on the taskbar',
+        lead: 'A desktop pet for Windows, written in C++ with OpenGL and GLFW. Penguins move along the bottom of the screen, on top of whatever windows are open.',
+        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Virtual-Pets', url: 'https://github.com/Jayesh-27/Virtual-Pets' }],
+        bullets: [
+          'In idle mode, each penguin picks a random spot along the bottom of the screen, moves there, then picks another.',
+          'Each penguin is one PNG drawn on a textured quad. Its position and size go to the vertex shader as uniforms.',
+          'I wrote most of it over a week in May 2025. It uses GLFW for the window and input, glad to load OpenGL, and stb_image for the images.',
+        ],
+        image: VIRTUAL_PET + 'waddle.webp',
+        video: CLIP + 'virtual-pet/waddle.mp4',
+        caption: 'Idle mode: three penguins moving back and forth along the taskbar',
+      },
+      {
+        heading: 'A window you can click through',
+        bullets: [
+          'The penguins are drawn in a borderless, transparent window the size of the screen, and the window stays on top of other windows.',
+          'Every frame the program checks whether the cursor is over a penguin. When it is not, clicks pass through the window to the desktop.',
+          'Over a penguin the window takes the mouse, and the cursor turns into a small fire image, set as a custom GLFW cursor.',
+          'Clicking a penguin switches every penguin between idle mode and run mode.',
+        ],
+        image: VIRTUAL_PET + 'click.webp',
+        video: CLIP + 'virtual-pet/click.mp4',
+        caption: 'Pointing at a penguin turns the cursor to fire, and a click starts run mode',
+      },
+      {
+        heading: 'Running from the cursor',
+        bullets: [
+          'In run mode, a penguin close to the cursor picks a new spot on the far side of it and moves there 1.5 times as fast.',
+          'Penguins only react when the cursor is in the bottom quarter of the screen, near the taskbar. Otherwise they keep wandering.',
+          'In run mode the window takes every click, so clicking a penguin again is how you hand the desktop back.',
+        ],
+        image: VIRTUAL_PET + 'dodge.webp',
+        video: CLIP + 'virtual-pet/dodge.mp4',
+        caption: 'Run mode: a penguin sidesteps the fire cursor near the taskbar',
+      },
+    ],
+  },
+
   // ---- The Projects list ------------------------------------------------------------------------
 
   'project-vrats': {
     title: 'VRATS',
-    list: 'projects',
     card: { label: 'VRATS', icon: 'helmet' },
     pages: [
       {
@@ -312,7 +402,6 @@ export const PROJECT_DETAILS = {
 
   'project-rpg-chess': {
     title: 'RPG CHESS',
-    list: 'projects',
     card: { label: 'RPG Chess', icon: 'knight' },
     pages: [
       {
@@ -356,7 +445,6 @@ export const PROJECT_DETAILS = {
 
   'project-casual-pirate': {
     title: 'CASUAL PIRATE',
-    list: 'projects',
     card: { label: 'Casual Pirate', icon: 'slingshot' },
     pages: [
       {
@@ -401,7 +489,6 @@ export const PROJECT_DETAILS = {
 
   'project-web-shooter': {
     title: 'WEB SHOOTER',
-    list: 'projects',
     card: { label: 'Web Shooter', icon: 'crosshair' },
     pages: [
       {
@@ -434,18 +521,19 @@ export const PROJECT_DETAILS = {
 
   'project-cookie-gambit': {
     title: 'COOKIE GAMBIT',
-    list: 'projects',
-    card: { label: 'Cookie Gambit', icon: 'cookie' },
+    card: { label: 'Cookie Gambit (WIP)', icon: 'cookie' },
     pages: [
       {
-        heading: 'A cookie game for a game jam',
-        lead: 'A Unity 6 game made for Brackeys Game Jam in August 2025. Four players sit at a table of cookies. In phase one you use tools on the cookies. In phase two you eat them.',
+        heading: 'Poisoned cookies (in development)',
+        lead: 'An unfinished Unity 6 game, still in development. It began at Brackeys Game Jam in August 2025. Four players share a table of cookies: first they take turns using tools on the cookies, then they take turns eating them, trying not to eat the poisoned ones.',
         links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Cookie-Gambit', url: 'https://github.com/Jayesh-27/Cookie-Gambit' }],
         bullets: [
           'The table has six cookie slots. 4 to 6 of them get a random cookie, and each player gets 2 random tools. Both are picked by rarity weights.',
           'Phase one: click one of your tools, then click a cookie to use it on. Phase two: click a cookie to eat it.',
           'You start with 4 health. Eating a poisoned cookie costs 1, and a healing one gives 1 back.',
         ],
+        image: COOKIE_GAMBIT + 'table.webp',
+        caption: 'The table, cookies and a potion (work in progress)',
       },
       {
         heading: 'Tools, turns and the camera',
@@ -454,25 +542,30 @@ export const PROJECT_DETAILS = {
           'Tools and cookies are picked with mouse raycasts: first the tool, then the cookie.',
           'The camera follows the mouse within a fixed range and rolls up to 15 degrees when you look toward the top corners.',
           "In phase one, a player whose turn it isn't is turned away from the table with a random tilt, then turned back when their turn comes.",
-          'It is an unfinished jam prototype. Turns, the switch to phase two and the end of a game are not wired up, the other three players have no logic, and five tools are placeholders.',
+          'Still being built: turns, the switch to phase two and the end of a game are not wired up yet, the other three players have no logic, and five tools are placeholders.',
         ],
+        image: COOKIE_GAMBIT + 'table.webp',
+        caption: 'Work in progress',
       },
     ],
   },
 
   'project-brightness': {
     title: 'BRIGHTNESS',
-    list: 'projects',
     card: { label: 'Brightness', icon: 'sun' },
     pages: [
       {
         heading: 'Brightness',
-        lead: 'A small Unity prototype called Brightness Control. A slider in the scene sends its value over UDP to an ESP8266 board.',
+        lead: 'A small Unity prototype called Brightness Control. A slider in the scene sends its value over UDP to an ESP8266 board, and a real bulb on the desk dims and brightens with it.',
         links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/Brightness', url: 'https://github.com/Jayesh-27/Brightness' }],
         bullets: [
           'Built in Unity 2022.3.15f1 with one scene and one script, UDPSender.',
           'The slider runs from 0 to 100 in whole steps and starts at 100.',
+          'In the demo the slider floats in passthrough, above the bulb it controls.',
         ],
+        image: BRIGHTNESS + 'slider.webp',
+        video: CLIP + 'brightness/slider.mp4',
+        caption: 'Dragging the slider in the headset',
       },
       {
         heading: 'How it works',
@@ -482,6 +575,128 @@ export const PROJECT_DETAILS = {
           'The slider sits on a world-space canvas in the scene.',
           'Only the Unity side is in the repo. The code running on the ESP8266 is not included.',
         ],
+        image: BRIGHTNESS + 'room.webp',
+        video: CLIP + 'brightness/room.mp4',
+        caption: 'The same test, seen from the room',
+      },
+    ],
+  },
+
+  'project-circular-tennis': {
+    title: 'CIRCULAR TENNIS',
+    card: { label: 'Circular Tennis', icon: 'racket' },
+    pages: [
+      {
+        heading: 'Table tennis on a round table',
+        lead: 'A game jam game made in 24 hours in January 2026, in Unity 6. You play a computer opponent across a round table, and the net keeps turning so it always sits between the two of you.',
+        links: [{ label: 'Source code on GitHub', text: 'github.com/Jayesh-27/CircularTennis', url: 'https://github.com/Jayesh-27/CircularTennis' }],
+        bullets: [
+          'Both players move by circling the table. You steer left and right; the opponent circles toward the ball.',
+          'You aim with the mouse: a marker slides over the table, and a click while the ball is in reach sends it there.',
+          'Each shot is worked out so the ball lands on the marker 0.8 seconds later.',
+        ],
+        image: CIRCULAR_TENNIS + 'rally.webp',
+        video: CLIP + 'circular-tennis/rally.mp4',
+        caption: 'A rally, with the net turning between the players',
+      },
+      {
+        heading: 'Points, the clock and the finish',
+        bullets: [
+          'A match runs on a 60-second clock, shown between the two scores.',
+          'Before each point a 3, 2, 1 countdown freezes both players and hides the ball.',
+          'When a rally ends, the point goes against whoever hit the ball last.',
+          'When the clock runs out, the end screen shows who won.',
+        ],
+        image: CIRCULAR_TENNIS + 'win.webp',
+        video: CLIP + 'circular-tennis/win.mp4',
+        caption: 'The end of a match',
+      },
+    ],
+  },
+
+  'project-mediapipe-pose': {
+    title: 'MEDIAPIPE POSE GAME',
+    card: { label: 'MediaPipe Pose Game', icon: 'pose' },
+    pages: [
+      {
+        heading: 'Hole in the wall, with your body',
+        lead: 'A Unity mini-game played with your whole body. MediaPipe tracks your pose from a webcam, and a figure in the game copies it.',
+        bullets: [
+          'Each wall has a body-shaped hole cut in it.',
+          'Strike the same pose as the hole to get through.',
+          'No controller or headset: a webcam is the only input.',
+        ],
+        image: MEDIAPIPE + 'wall.webp',
+        video: CLIP + 'mediapipe/wall.mp4',
+        caption: 'Matching the pose cut into the wall',
+      },
+      {
+        heading: 'A character that moves like you',
+        lead: 'The same MediaPipe tracking drives a rigged 3D character, so it follows a real person moving in front of the camera.',
+        bullets: [
+          'The red markers show the tracked joints (hands, elbows, knees and feet) driving the character.',
+          'Raised arms, steps and turns of the body carry over as the person moves.',
+        ],
+        image: MEDIAPIPE + 'character.webp',
+        video: CLIP + 'mediapipe/character.mp4',
+        caption: 'The character following a person on camera',
+      },
+    ],
+  },
+
+  'project-vr-chess': {
+    title: 'VR CHESS',
+    card: { label: 'VR Chess', icon: 'knight' },
+    pages: [
+      {
+        heading: 'Chess in VR against StrangeChess',
+        lead: 'Chess in VR against StrangeChess, the chess engine written from scratch in C# (it has its own page). Made in Unity with the Meta XR SDK.',
+        links: [{ label: 'Source code on GitHub', text: 'StrangeChess, branch EngineInUnity', url: 'https://github.com/Jayesh-27/StrangeChess/tree/EngineInUnity' }],
+        bullets: [
+          'You move the pieces by hand with Quest controllers, and the engine answers on the same board.',
+          'It lives in the Unity project the engine began in, before it was split out as a standalone engine.',
+        ],
+        image: VR_CHESS + 'play.webp',
+        video: CLIP + 'vr-chess/play.mp4',
+        caption: 'Moving a piece with the controllers',
+      },
+    ],
+  },
+
+  'project-servo': {
+    title: 'SERVO FROM UNITY',
+    card: { label: 'Servo from Unity', icon: 'servo' },
+    pages: [
+      {
+        heading: 'A real motor driven by Unity',
+        lead: 'A hardware test: a servo motor in the hand turns along with a character animated in Unity.',
+        bullets: [
+          "As the character's arm moves on screen, the servo arm turns with it.",
+          'The scene runs in the Unity editor while the motor moves in the real world.',
+        ],
+        image: SERVO + 'arm.webp',
+        video: CLIP + 'servo/arm.mp4',
+        caption: 'The servo following the animation',
+      },
+    ],
+  },
+
+  'project-age-of-surviving': {
+    title: 'AGE OF SURVIVING',
+    card: { label: 'Age of Surviving', icon: 'shield' },
+    pages: [
+      {
+        heading: 'Send soldiers up the road',
+        lead: 'A game jam game: a simple endless runner where you build an army of two kinds of soldier and command them with three orders.',
+        bullets: [
+          'Spawn Fighters to take on the enemy, or Collectors, who wear backpacks.',
+          'Fighters drop coins as they fight, and Collectors pick them up.',
+          'Coins pay for more soldiers, so the two kinds keep each other going.',
+          'Three orders for the whole army: Defend, Hold and Attack.',
+        ],
+        image: AGE_OF_SURVIVING + 'battle.webp',
+        video: CLIP + 'age-of-surviving/battle.mp4',
+        caption: 'Fighters and Collectors at work',
       },
     ],
   },

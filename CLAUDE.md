@@ -24,5 +24,5 @@ npm run build
 - `src/headset-view.js`: scene state machine (`hero | entering | headset | opening | projects | closing | leaving`), scroll/touch/keyboard exit, menu lifecycle.
 - `src/vr-scene.js`: the 3D menu (two lens viewports, controller, panel, `CONTENT`, `setContent`, `setZoom`).
 - `src/project-page.js`: the Projects zoom of the real artwork; feeds `vr.setZoom`.
-- `src/project-lists.js`: the two lists (Top Projects, Projects). `src/project-data.js`: project write-ups shown inside the VR panel, each tagged with its list (Top Projects: Party Games, StrangeChess, Pirate Game, FitVerse, MR Portal; Projects: VRATS, RPG Chess, Casual Pirate, Web Shooter, Cookie Gambit, Brightness); images in `public/img/projects/`. Keep copy factual and checked against the sources listed at the top of that file.
+- `src/project-lists.js`: the Projects list id. `src/project-data.js`: project write-ups shown inside the VR panel and `PROJECT_ORDER` (card order; the list pages six at a time, the first six are the top projects). To add, remove or reorder a project, edit `PROJECT_DETAILS` and `PROJECT_ORDER`; images in `public/img/projects/`, clips in `public/video/projects/`. Keep copy factual and checked against the sources listed at the top of that file.
 - `src/lens-geometry.js`: lens constants and placement maths. `src/vr-menu-fallback.js`: flat DOM fallback.
