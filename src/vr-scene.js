@@ -21,6 +21,7 @@ import {
   ShapeGeometry,
   SRGBColorSpace,
   Vector3,
+  VideoTexture,
   WebGLRenderer,
   ZeroFactor,
 } from 'three';
@@ -28,6 +29,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LENS, lensRects } from './lens-geometry.js';
 import { PROJECT_DETAILS } from './project-data.js';
+import { PROJECT_LISTS } from './project-lists.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -149,11 +151,181 @@ const ICONS = {
     roundedRect(ctx, -0.64, 0.5, 1.28, 0.42, 0.14);
     ctx.stroke();
   },
+  glove(ctx) {
+    // A boxing glove from the side: rounded fist with the thumb, then the cuff.
+    ctx.beginPath();
+    ctx.moveTo(-0.5, 0.2);
+    ctx.lineTo(-0.5, -0.32);
+    ctx.bezierCurveTo(-0.5, -0.88, 0.62, -0.92, 0.66, -0.3);
+    ctx.bezierCurveTo(0.7, 0.12, 0.5, 0.26, 0.38, 0.28);
+    ctx.lineTo(-0.5, 0.2);
+    ctx.moveTo(-0.12, 0.08);
+    ctx.bezierCurveTo(-0.14, -0.2, 0.2, -0.26, 0.3, -0.06);
+    ctx.stroke();
+    roundedRect(ctx, -0.46, 0.3, 0.84, 0.5, 0.1);
+    ctx.stroke();
+  },
+  portal(ctx) {
+    // An oval portal with a smaller ring inside and a spark at its edge.
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 0.62, 0.88, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0.06, 0.32, 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0.78, -0.62);
+    ctx.lineTo(0.78, -0.3);
+    ctx.moveTo(0.62, -0.46);
+    ctx.lineTo(0.94, -0.46);
+    ctx.stroke();
+  },
+  ship(ctx) {
+    // A sailing ship: hull, mast and a sail.
+    ctx.beginPath();
+    ctx.moveTo(-0.9, 0.36);
+    ctx.lineTo(0.9, 0.36);
+    ctx.lineTo(0.58, 0.78);
+    ctx.lineTo(-0.58, 0.78);
+    ctx.closePath();
+    ctx.moveTo(0, 0.36);
+    ctx.lineTo(0, -0.92);
+    ctx.moveTo(0.08, -0.74);
+    ctx.quadraticCurveTo(0.66, -0.3, 0.08, 0.2);
+    ctx.moveTo(0, -0.92);
+    ctx.lineTo(-0.34, -0.8);
+    ctx.lineTo(0, -0.68);
+    ctx.stroke();
+  },
+  party(ctx) {
+    // A party popper: a cone tipped over, with confetti bursting from its mouth.
+    ctx.beginPath();
+    ctx.moveTo(-0.86, 0.86);
+    ctx.lineTo(-0.5, -0.14);
+    ctx.lineTo(0.14, 0.5);
+    ctx.closePath();
+    ctx.moveTo(-0.67, 0.38);
+    ctx.lineTo(-0.38, 0.67);
+    ctx.moveTo(-0.02, -0.34);
+    ctx.lineTo(0.12, -0.88);
+    ctx.moveTo(0.3, -0.06);
+    ctx.lineTo(0.78, -0.4);
+    ctx.moveTo(0.34, 0.34);
+    ctx.lineTo(0.88, 0.3);
+    ctx.stroke();
+    for (const [x, y] of [[0.44, -0.62], [0.76, 0.0], [-0.26, -0.62], [0.62, 0.66]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 0.07, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  },
   projects(ctx) {
     for (const [x, y] of [[-0.8, -0.8], [0.08, -0.8], [-0.8, 0.08], [0.08, 0.08]]) {
       roundedRect(ctx, x, y, 0.72, 0.72, 0.16);
       ctx.stroke();
     }
+  },
+  helmet(ctx) {
+    // A combat helmet from the side: dome, brim and a chin strap.
+    ctx.beginPath();
+    ctx.moveTo(-0.86, 0.22);
+    ctx.bezierCurveTo(-0.86, -0.82, 0.86, -0.82, 0.86, 0.22);
+    ctx.lineTo(-0.86, 0.22);
+    ctx.moveTo(-0.96, 0.22);
+    ctx.lineTo(0.96, 0.22);
+    ctx.moveTo(-0.52, 0.22);
+    ctx.quadraticCurveTo(-0.3, 0.78, 0.12, 0.74);
+    ctx.moveTo(-0.42, -0.2);
+    ctx.lineTo(0.42, -0.2);
+    ctx.stroke();
+  },
+  knight(ctx) {
+    // A chess knight: horse head, mane edge and base.
+    ctx.beginPath();
+    ctx.moveTo(-0.46, 0.5);
+    ctx.lineTo(-0.36, -0.1);
+    ctx.bezierCurveTo(-0.44, -0.6, -0.04, -0.94, 0.3, -0.78);
+    ctx.lineTo(0.66, -0.2);
+    ctx.lineTo(0.5, -0.02);
+    ctx.lineTo(0.12, -0.18);
+    ctx.lineTo(0.46, 0.5);
+    ctx.stroke();
+    roundedRect(ctx, -0.64, 0.5, 1.28, 0.38, 0.12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0.18, -0.5, 0.06, 0, Math.PI * 2);
+    ctx.stroke();
+  },
+  slingshot(ctx) {
+    // A Y-shaped slingshot with the band pulled back around a stone.
+    ctx.beginPath();
+    ctx.moveTo(0, 0.92);
+    ctx.lineTo(0, 0.12);
+    ctx.quadraticCurveTo(-0.5, 0.02, -0.56, -0.8);
+    ctx.moveTo(0, 0.12);
+    ctx.quadraticCurveTo(0.5, 0.02, 0.56, -0.8);
+    ctx.moveTo(-0.56, -0.74);
+    ctx.lineTo(-0.1, -0.22);
+    ctx.moveTo(0.56, -0.74);
+    ctx.lineTo(0.1, -0.22);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -0.2, 0.12, 0, Math.PI * 2);
+    ctx.stroke();
+  },
+  crosshair(ctx) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.62, 0, Math.PI * 2);
+    ctx.moveTo(0, -0.95);
+    ctx.lineTo(0, -0.3);
+    ctx.moveTo(0, 0.3);
+    ctx.lineTo(0, 0.95);
+    ctx.moveTo(-0.95, 0);
+    ctx.lineTo(-0.3, 0);
+    ctx.moveTo(0.3, 0);
+    ctx.lineTo(0.95, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.05, 0, Math.PI * 2);
+    ctx.stroke();
+  },
+  cookie(ctx) {
+    // A round cookie with a bite out of it and chocolate chips.
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.86, Math.PI * 0.08, Math.PI * 1.86);
+    ctx.arc(0.74, -0.34, 0.26, Math.PI * 1.2, Math.PI * 0.55, true);
+    ctx.stroke();
+    for (const [x, y] of [[-0.36, -0.36], [0.14, -0.06], [-0.3, 0.34], [0.34, 0.42]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  },
+  sun(ctx) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      ctx.moveTo(Math.cos(angle) * 0.6, Math.sin(angle) * 0.6);
+      ctx.lineTo(Math.cos(angle) * 0.9, Math.sin(angle) * 0.9);
+    }
+    ctx.stroke();
+  },
+  'top-projects'(ctx) {
+    // A five-pointed star.
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      const radius = i % 2 ? 0.4 : 0.95;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius + 0.06;
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
   },
   about(ctx) {
     ctx.beginPath();
@@ -252,6 +424,17 @@ function drawButton(ctx, w, h, item, hovered) {
     drawArrowButton(ctx, w, h, item, hovered);
     return;
   }
+  if (kind === 'link') {
+    if (!hovered) return; // the address itself is painted on the page
+    ctx.save();
+    ctx.shadowColor = 'rgba(120, 175, 255, 0.85)';
+    ctx.shadowBlur = h * 0.25;
+    roundedRect(ctx, 3, 3, w - 6, h - 6, (h - 6) / 2);
+    ctx.fillStyle = 'rgba(104, 150, 255, 0.26)';
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   const compact = kind === 'back';
   const radius = compact ? h / 2 : Math.min(w, h) * 0.2;
   const inset = hovered ? 4 : 3;
@@ -271,7 +454,12 @@ function drawButton(ctx, w, h, item, hovered) {
 
   if (compact) {
     ctx.fillStyle = hovered ? '#ffffff' : 'rgba(240, 245, 255, 0.92)';
-    ctx.font = `700 ${h * 0.4}px ${FONT}`;
+    let px = h * 0.4;
+    ctx.font = `700 ${px}px ${FONT}`;
+    while (px > 8 && ctx.measureText(label).width > w * 0.82) {
+      px -= 1;
+      ctx.font = `700 ${px}px ${FONT}`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, w / 2, h * 0.53);
@@ -328,6 +516,34 @@ function makeCursorTexture() {
 // ---- Project pages (text + image per page) ---------------------------------------------------------
 
 const imageCache = new Map();
+const videoCache = new Map();
+function loadVideo(src) {
+  let video = videoCache.get(src);
+  if (!video) {
+    video = document.createElement('video');
+    video.muted = true;
+    video.defaultMuted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+    video.src = src;
+    videoCache.set(src, video);
+  }
+  return video;
+}
+
+// Rounded corners for the video, matching the picture it covers (white = opaque).
+function roundedMask(w, h, radius) {
+  return makeTexture(256, Math.max(8, Math.round(256 * h / w)), (ctx, cw, ch) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, cw, ch);
+    roundedRect(ctx, 0, 0, cw, ch, radius * cw / w);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  });
+}
+
 function loadImage(src) {
   let entry = imageCache.get(src);
   if (!entry) {
@@ -419,8 +635,8 @@ function flowText(ctx, page, rect, unit, scale, draw) {
     y += valuePx * 1.04 + labelPx * 1.5 + 0.022 * unit * scale;
   }
 
-  // Links are drawn as text (the panel is a texture, so they cannot be clicked): a small label over the
-  // address, with the address shrunk to fit the column.
+  // Links: a small label over the address, with the address shrunk to fit the column. The address is
+  // painted here; a transparent button laid over it (see buildPanel) makes it clickable.
   if (page.links) {
     const labelPx = 0.019 * unit * scale;
     for (const link of page.links) {
@@ -430,16 +646,20 @@ function flowText(ctx, page, rect, unit, scale, draw) {
         ctx.fillText(link.label.toUpperCase(), x, y);
       }
       y += labelPx * 1.35;
+      const shown = `${link.text}  \u2197`;
       let urlPx = 0.027 * unit * scale;
       ctx.font = font(700, urlPx);
-      const urlWidth = ctx.measureText(link.text).width;
+      let urlWidth = ctx.measureText(shown).width;
       if (urlWidth > rect.w) {
         urlPx *= rect.w / urlWidth;
         ctx.font = font(700, urlPx);
+        urlWidth = ctx.measureText(shown).width;
       }
       if (draw) {
         ctx.fillStyle = '#8fb4ff';
-        ctx.fillText(link.text, x, y);
+        ctx.fillText(shown, x, y);
+        ctx.fillRect(x, y + urlPx * 1.08, ctx.measureText(link.text).width, Math.max(1, urlPx * 0.06));
+        pageBoxes.links.push({ x, y, w: urlWidth, h: urlPx * 1.2 });
       }
       y += urlPx * 1.3 + 0.012 * unit * scale;
     }
@@ -463,6 +683,10 @@ function flowText(ctx, page, rect, unit, scale, draw) {
   }
   return y - rect.y;
 }
+
+// Where the last painted page put its links and its picture, in page-canvas pixels. buildPanel turns
+// these into panel coordinates for the link buttons and the video.
+const pageBoxes = { links: [], image: null };
 
 function drawImageSlot(ctx, rect, page, unit) {
   const entry = page.image ? loadImage(page.image) : null;
@@ -493,6 +717,7 @@ function drawImageSlot(ctx, rect, page, unit) {
   // The caption sits above the picture: the controller usually covers the lower right of the panel.
   const groupTop = rect.y + (rect.h - (drawHeight + captionHeight)) / 2;
   const top = groupTop + captionHeight;
+  pageBoxes.image = { x: left, y: top, w: drawWidth, h: drawHeight, radius };
   ctx.save();
   roundedRect(ctx, left, top, drawWidth, drawHeight, radius);
   ctx.clip();
@@ -514,13 +739,19 @@ function drawImageSlot(ctx, rect, page, unit) {
 // One page of a project: text, image and the page counter. Drawn into a texture that covers everything
 // under the panel's header; the previous/next arrows are separate buttons that flank its page counter.
 function drawPage(ctx, w, h, layout, page, index, count, unit) {
+  pageBoxes.links = [];
+  pageBoxes.image = null;
   const tall = layout.height > 1;
   const gap = 0.04 * unit;
   const footerHeight = PAGE_FOOTER * unit;
   const bodyHeight = h - footerHeight;
   let textRect;
   let imageRect;
-  if (tall) {
+  if (!page.image) {
+    // No picture yet: the text gets the whole page.
+    textRect = { x: 0, y: 0, w, h: bodyHeight };
+    imageRect = null;
+  } else if (tall) {
     const imageHeight = bodyHeight * 0.34;
     imageRect = { x: 0, y: 0, w, h: imageHeight };
     textRect = { x: 0, y: imageHeight + gap, w, h: bodyHeight - imageHeight - gap };
@@ -531,7 +762,8 @@ function drawPage(ctx, w, h, layout, page, index, count, unit) {
   }
 
   // Shrink the type until the page fits its column; the clip is a last resort for very small screens.
-  const boost = tall ? 1.3 : 1;
+  // A page with no picture has the whole width, so its type starts larger (it still shrinks to fit).
+  const boost = tall ? 1.3 : page.image ? 1 : 1.3;
   let scale = boost;
   while (scale > 0.55 && flowText(ctx, page, textRect, unit, scale, false) > textRect.h) scale -= 0.04;
   ctx.save();
@@ -540,7 +772,7 @@ function drawPage(ctx, w, h, layout, page, index, count, unit) {
   ctx.clip();
   flowText(ctx, page, textRect, unit, scale, true);
   ctx.restore();
-  drawImageSlot(ctx, imageRect, page, unit);
+  if (imageRect) drawImageSlot(ctx, imageRect, page, unit);
 
   // Footer: "2 / 6" and a dot per page, between the arrows.
   const centerX = w / 2;
@@ -578,13 +810,19 @@ function makePageTexture(boxWidth, boxHeight, draw) {
   return { texture, paint };
 }
 
-// What the panel shows. The first panel is the main menu; clicking Projects swaps in the projects panel,
-// and clicking a project with pages (project-data.js) swaps in that project's pages.
-const ICON_CYCLE = ['projects', 'skills', 'experience', 'about', 'contact', 'resume'];
-const PROJECT_CARDS = ICON_CYCLE.map((icon, index) => ({ id: `project-${index + 1}`, label: `Project 0${index + 1}`, icon }));
-Object.entries(PROJECT_DETAILS).forEach(([id, detail], index) => {
-  PROJECT_CARDS[index] = { id, label: detail.card.label, icon: detail.card.icon };
-});
+// What the panel shows. The first panel is the main menu; clicking Top Projects or Projects swaps in that
+// list (project-lists.js), and clicking a project with pages (project-data.js) swaps in its pages.
+const PLACEHOLDER_ICONS = ['projects', 'skills', 'experience', 'about', 'contact', 'resume'];
+function listCards(listId) {
+  const cards = Object.entries(PROJECT_DETAILS)
+    .filter(([, detail]) => detail.list === listId)
+    .map(([id, detail]) => ({ id, label: detail.card.label, icon: detail.card.icon }));
+  // Six cards fill the grid; an empty slot stays a numbered placeholder until the owner names a project.
+  for (let index = cards.length; index < 6; index++) {
+    cards.push({ id: `${listId}-${index + 1}`, label: `Project 0${index + 1}`, icon: PLACEHOLDER_ICONS[index] });
+  }
+  return cards;
+}
 
 // ---- Scene ----------------------------------------------------------------------------------------
 
@@ -611,10 +849,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const menuDefs = [...menu.querySelectorAll('button[data-id]')].map(button => ({ id: button.dataset.id, label: button.textContent.trim() }));
   const CONTENT = {
     menu: { title: 'JAYESH FATNANI', subtitle: 'PORTFOLIO', items: menuDefs },
-    projects: { title: 'PROJECTS', subtitle: '', back: true, items: PROJECT_CARDS },
   };
+  for (const [id, list] of Object.entries(PROJECT_LISTS)) {
+    CONTENT[id] = { title: list.title, subtitle: '', back: true, list: true, items: listCards(id) };
+  }
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
-    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [] };
+    CONTENT[id] = { title: detail.title, subtitle: '', back: true, pages: detail.pages, items: [], parent: detail.list };
   }
   let items = [];
   let contentId = 'menu';
@@ -624,8 +864,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let pageFade = 1; // 0 -> 1 after a page turn, so the new page eases in
   let itemFade = 1; // the same for the buttons after the panel swaps between a list and a project
   let pageMesh = null;
+  let videoMesh = null; // the page's clip, laid over its picture (the picture stays as the poster)
+  let playing = null; // the <video> now playing
+  let pageFrame = null; // maps page-canvas pixels to panel units: { unit, left, top }
   let pagePaint = null;
   const isProject = id => Boolean(CONTENT[id]?.pages);
+  const isList = id => Boolean(CONTENT[id]?.list);
   const pageStatus = document.createElement('p');
   pageStatus.setAttribute('role', 'status');
   pageStatus.setAttribute('aria-live', 'polite');
@@ -638,13 +882,34 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pageDirection = 1;
     pageFade = fade ? 0 : 1;
     itemFade = fade ? 0 : 1;
-    const content = CONTENT[id];
+    makeItems();
+    // Fetch a list's project images as soon as the list (or one of its projects) shows, so pages open
+    // with them ready.
+    const listId = isList(id) ? id : CONTENT[id].parent;
+    if (listId) {
+      for (const detail of Object.values(PROJECT_DETAILS)) {
+        if (detail.list !== listId) continue;
+        for (const page of detail.pages) if (page.image) loadImage(page.image);
+      }
+    }
+  }
+
+  // The buttons for the current content (and page): the 3D panel draws them, the hidden buttons mirror them.
+  function makeItems() {
+    const content = CONTENT[contentId];
     let defs;
     if (content.pages) {
+      const links = (content.pages[pageIndex].links ?? []).map((link, i) => ({
+        id: `link-${i}`,
+        label: `${link.label}: ${link.text} (opens in a new tab)`,
+        kind: 'link',
+        url: link.url,
+      }));
       defs = [
+        ...links,
         { id: 'prev', label: 'Previous page', kind: 'arrow' },
         { id: 'next', label: 'Next page', kind: 'arrow' },
-        { id: 'back', label: '‹  Projects', kind: 'back' },
+        { id: 'back', label: `‹  ${PROJECT_LISTS[content.parent].label}`, kind: 'back' },
       ];
     } else {
       defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
@@ -653,17 +918,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.id = def.id;
-      button.textContent = def.kind === 'back' ? (content.pages ? 'Back to projects' : 'Back') : def.label;
+      button.textContent = def.kind === 'back'
+        ? (content.pages ? `Back to ${PROJECT_LISTS[content.parent].label.toLowerCase()}` : 'Back')
+        : def.label;
       return { ...def, button, hover: 0, press: 0, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
     syncPageState();
-    // Fetch the project images as soon as Projects (or a project) shows, so pages open with them ready.
-    if (id !== 'menu') {
-      for (const detail of Object.values(PROJECT_DETAILS)) {
-        for (const page of detail.pages) if (page.image) loadImage(page.image);
-      }
-    }
   }
 
   // The arrows go dim at the first and last page; the hidden buttons say so too.
@@ -753,7 +1014,47 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let panelParts = [];
   const buttonRects = []; // panel-local rectangles for hit testing
 
+  function stopVideo() {
+    playing?.pause();
+    playing = null;
+    if (videoMesh) {
+      videoMesh.material.alphaMap?.dispose();
+      videoMesh = null; // geometry, material and texture go with panelParts
+    }
+  }
+
+  // Lays the page's clip over its picture once the picture has been painted (its box is known then).
+  function attachVideo(page) {
+    if (!page.video || videoMesh || !pageMesh || !pageBoxes.image || reducedMotion.matches) return;
+    const box = pageBoxes.image;
+    const { unit } = pageFrame;
+    const w = box.w / unit;
+    const h = box.h / unit;
+    const video = loadVideo(page.video);
+    const texture = new VideoTexture(video);
+    texture.colorSpace = SRGBColorSpace;
+    const material = new MeshBasicMaterial({
+      map: texture,
+      alphaMap: roundedMask(box.w, box.h, box.radius),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0,
+    });
+    videoMesh = new Mesh(new PlaneGeometry(w, h), material);
+    videoMesh.renderOrder = 1.6;
+    const page_w = pageMesh.geometry.parameters.width;
+    const page_h = pageMesh.geometry.parameters.height;
+    videoMesh.position.set(-page_w / 2 + (box.x + box.w / 2) / unit, page_h / 2 - (box.y + box.h / 2) / unit, 0.001);
+    videoMesh.userData.video = video;
+    pageMesh.add(videoMesh);
+    panelParts.push(videoMesh);
+    playing = video;
+    video.currentTime = 0;
+    video.play().catch(() => {}); // muted, so autoplay is allowed; if not, the still picture stays
+  }
+
   function disposePanel() {
+    stopVideo();
     for (const part of panelParts) {
       part.parent?.remove(part);
       part.geometry.dispose();
@@ -764,6 +1065,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
     panelParts = [];
     pageMesh = null;
+    pageFrame = null;
     pagePaint = null;
     buttonRects.length = 0;
   }
@@ -803,17 +1105,23 @@ export async function createVRScene({ view, image, menu, onLost }) {
       );
       pageMesh.renderOrder = 1.5;
       pageMesh.position.set(0, layout.height / 2 - layout.header - 0.008 - boxHeight / 2, 0.006);
+      pageFrame = { unit: texture.image.width / boxWidth, left: -boxWidth / 2, top: pageMesh.position.y + boxHeight / 2 };
       pageMesh.userData.baseX = 0;
       panelGroup.add(pageMesh);
       panelParts.push(pageMesh);
       pagePaint = paint;
-      // Images that were still loading repaint the page when they arrive.
+      // Images that were still loading repaint the page when they arrive (and then the clip can go on top).
       if (page.image) {
         const entry = loadImage(page.image);
         if (!entry.ready) {
           entry.promise.then(() => {
-            if (pageMesh && pagePaint === paint) paint();
+            if (pageMesh && pagePaint === paint) {
+              paint();
+              attachVideo(page);
+            }
           });
+        } else {
+          attachVideo(page);
         }
       }
     }
@@ -851,9 +1159,32 @@ export async function createVRScene({ view, image, menu, onLost }) {
         buttonRects.push(item.rect);
         return;
       }
+      if (item.kind === 'link') {
+        // Over the address painted on the page (page-canvas pixels -> panel units).
+        const box = pageFrame && pageBoxes.links[Number(item.id.slice(5))];
+        if (!box) {
+          item.idle = make(false, 2, 0.01, 0.01);
+          item.glow = make(true, 3, 0.01, 0.01);
+          item.base = new Vector3(0, 0, -1);
+          item.rect = { x: 99, y: 99, w: 0, h: 0 };
+          return;
+        }
+        const { unit, left, top } = pageFrame;
+        const w = box.w / unit + 0.028;
+        const h = box.h / unit + 0.012;
+        const x = left + (box.x + box.w / 2) / unit;
+        const y = top - (box.y + box.h / 2) / unit;
+        item.idle = make(false, 2, w, h);
+        item.glow = make(true, 3, w, h);
+        item.base = new Vector3(x, y, 0.009);
+        item.rect = { x, y, w, h };
+        buttonRects.push(item.rect);
+        return;
+      }
       if (item.kind === 'back') {
-        // The back pill sits in the header, right-aligned.
-        const w = layout.width > 1 ? 0.25 : 0.22;
+        // The back pill sits in the header, right-aligned. On wide panels it widens for a longer list name;
+        // on tall (phone) panels the title needs the room, so the label shrinks to fit instead.
+        const w = layout.width > 1 ? 0.25 * Math.max(1, item.label.length / 12) : 0.22;
         const h = 0.085;
         const x = layout.width / 2 - pad - w / 2;
         const y = layout.height / 2 - layout.header * 0.55;
@@ -1096,9 +1427,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pageIndex = next;
     pageDirection = step > 0 ? 1 : -1;
     pageFade = reducedMotion.matches ? 1 : 0;
-    syncPageState();
+    // Each page has its own links, so the buttons are rebuilt; keep keyboard focus on the same button.
+    const focusedId = items.find(item => item.button === document.activeElement)?.id;
+    makeItems();
     hovered = null;
+    focusedItem = null;
     if (running) buildPanel(layoutName);
+    const refocus = focusedId && (items.find(item => item.id === focusedId) ?? items.find(item => item.id === (step > 0 ? 'next' : 'prev')));
+    if (refocus) refocus.button.focus({ preventScroll: true });
     return true;
   }
 
@@ -1106,9 +1442,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (stopping || !running || item.disabled) return;
     if (isProject(contentId)) {
       // Inside a project the arrows turn pages and Back returns to the list; none of it leaves the headset.
-      if (item.id === 'next') turnPage(1);
+      if (item.kind === 'link') window.open(item.url, '_blank', 'noopener');
+      else if (item.id === 'next') turnPage(1);
       else if (item.id === 'prev') turnPage(-1);
-      else if (item.id === 'back') openContent('projects');
+      else if (item.id === 'back') openContent(CONTENT[contentId].parent);
       return;
     }
     if (isProject(item.id)) openContent(item.id);
@@ -1386,6 +1723,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const eased = 1 - (1 - pageFade) ** 3;
       pageMesh.material.opacity = presence * eased;
       pageMesh.position.x = pageDirection * 0.05 * (1 - eased);
+      if (videoMesh) {
+        // The clip shows once it has a frame; until then the still picture under it is the poster.
+        const video = videoMesh.userData.video;
+        videoMesh.material.opacity = video.readyState >= 2 ? presence * eased : 0;
+      }
     }
 
     // Ray + cursor dot
@@ -1443,6 +1785,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function finishStop() {
     clearTimeout(failsafe);
     cancelAnimationFrame(frameId);
+    playing?.pause();
     running = false;
     stopping = false;
     canvas.hidden = true;
@@ -1554,8 +1897,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Swap what the panel says (e.g. 'menu' <-> 'projects') while it keeps running.
     setContent(id) {
       if (id === contentId || !CONTENT[id]) return;
-      // The zoom keeps asking for "projects"; that must not pull a visitor out of a project's pages.
-      if (id === 'projects' && isProject(contentId)) return;
+      // The zoom keeps asking for its list; that must not pull a visitor out of a project's pages.
+      if (isList(id) && isProject(contentId)) return;
       applyContent(id);
       hovered = null;
       focusedItem = null;
@@ -1563,11 +1906,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       if (running) layoutScene();
     },
-    // Escape, scroll up and a downward flick call this first: inside a project it goes back to the Projects
-    // list and returns true; anywhere else it does nothing and returns false.
+    // Escape, scroll up and a downward flick call this first: inside a project it goes back to the list it
+    // came from and returns true; anywhere else it does nothing and returns false.
     stepBack() {
       if (!running || stopping || !isProject(contentId)) return false;
-      openContent('projects');
+      openContent(CONTENT[contentId].parent);
       return true;
     },
     // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.

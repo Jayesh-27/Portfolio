@@ -1,6 +1,6 @@
 import { imagePlacement, LENS, lensRects } from './lens-geometry.js';
 
-// The "Projects" hand-off: the camera zooms into the right lens of the POV artwork until it fills the
+// The "Top Projects" / "Projects" hand-off: the camera zooms into the right lens of the POV artwork until it fills the
 // screen. The real artwork is scaled (no second copy, no overlay, so nothing changes brightness), and
 // every frame the zoom state goes to `onZoom` so the 3D menu zooms with it. Playing it with `reverse`
 // zooms back out to the two lenses.
@@ -13,7 +13,6 @@ export function createProjectPage({ view, image, onZoom }) {
   const hint = document.createElement('p');
   hint.className = 'projects-hint';
   hint.hidden = true;
-  hint.textContent = 'Projects. Press Esc or scroll up to go back.';
   document.body.append(hint);
 
   let geometry = null;
@@ -83,7 +82,8 @@ export function createProjectPage({ view, image, onZoom }) {
       open();
       render(1);
     },
-    setHint(visible) {
+    setHint(visible, label = 'Projects') {
+      if (visible) hint.textContent = `${label}. Press Esc or scroll up to go back.`;
       hint.hidden = !visible;
     },
     hide() {

@@ -7,7 +7,7 @@ Guidance for Claude Code in `C:\Claude\Portfolio` (Jayesh Fatnani's XR portfolio
 ## Rules that always apply
 
 - Commit finished work locally (end commits with the `Co-Authored-By` line the harness gives you). Never `git push`, never touch the remote, never open PRs.
-- Be honest: no invented experience or projects. Don't mention ASP.NET Core or the WebGL multiplayer shooter, and don't showcase VRATS. Placeholder content stays obviously placeholder until the owner supplies real project details.
+- Be honest: no invented experience or projects. Don't mention ASP.NET Core. VRATS and the web shooter may appear in the Projects list now (the owner asked for them on 2026-12-01). Placeholder content stays obviously placeholder until the owner supplies real project details.
 - Keep the glass cursor feel, the paper look, and the intro timings when touching other parts.
 - Keep entering and leaving the headset working with no console errors, including with WebGL off.
 
@@ -24,5 +24,5 @@ npm run build
 - `src/headset-view.js`: scene state machine (`hero | entering | headset | opening | projects | closing | leaving`), scroll/touch/keyboard exit, menu lifecycle.
 - `src/vr-scene.js`: the 3D menu (two lens viewports, controller, panel, `CONTENT`, `setContent`, `setZoom`).
 - `src/project-page.js`: the Projects zoom of the real artwork; feeds `vr.setZoom`.
-- `src/project-data.js`: project write-ups (StrangeChess pages) shown inside the VR panel; images in `public/img/projects/`. Keep copy factual and checked against the project's own repo.
+- `src/project-lists.js`: the two lists (Top Projects, Projects). `src/project-data.js`: project write-ups shown inside the VR panel, each tagged with its list (Top Projects: Party Games, StrangeChess, Pirate Game, FitVerse, MR Portal; Projects: VRATS, RPG Chess, Casual Pirate, Web Shooter, Cookie Gambit, Brightness); images in `public/img/projects/`. Keep copy factual and checked against the sources listed at the top of that file.
 - `src/lens-geometry.js`: lens constants and placement maths. `src/vr-menu-fallback.js`: flat DOM fallback.

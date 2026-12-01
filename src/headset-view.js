@@ -1,6 +1,7 @@
 import { lensAlignment } from './lens-geometry.js';
 import { createMenuFallback } from './vr-menu-fallback.js';
 import { createProjectPage } from './project-page.js';
+import { isProjectList, PROJECT_LISTS } from './project-lists.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -149,14 +150,16 @@ export function setupHeadsetView(introFinished) {
   let touchStart;
   const menu = document.querySelector('.vr-menu');
   const flatMenu = createMenuFallback({ view, image, menu });
-  // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way.
+  // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
+  // project list that was picked (Top Projects or Projects).
+  let activeList = 'top-projects';
   const project = createProjectPage({
     view,
     image,
     onZoom(state) {
       if (!vr) return;
       vr.setZoom(state);
-      vr.setContent(state && state.progress >= 0.4 ? 'projects' : 'menu');
+      vr.setContent(state && state.progress >= 0.4 ? activeList : 'menu');
     },
   });
   let vr = null;
@@ -228,7 +231,7 @@ export function setupHeadsetView(introFinished) {
     vr = null;
     vrSettled = true;
     if (scene === 'headset') showMenu();
-    else if (scene === 'projects') project.setHint(true);
+    else if (scene === 'projects') project.setHint(true, PROJECT_LISTS[activeList].label);
   }
 
   async function hideMenu() {
@@ -237,16 +240,18 @@ export function setupHeadsetView(introFinished) {
     menu.hidden = true;
   }
 
-  // Projects: the camera zooms into the right lens. The 3D menu (panel and controller) stays and zooms
-  // with it; only its words change. Without the 3D menu, the flat one hides and a hint shows instead.
-  async function openProject() {
+  // Top Projects / Projects: the camera zooms into the right lens. The 3D menu (panel and controller)
+  // stays and zooms with it; only its words change. Without the 3D menu, the flat one hides and a hint
+  // shows instead.
+  async function openProject(listId) {
     if (scene !== 'headset') return;
     scene = 'opening';
+    activeList = listId;
     if (!vr) await hideMenu();
     if (reducedMotion.matches) project.show();
     else await project.play(false);
     scene = 'projects';
-    project.setHint(!vr);
+    project.setHint(!vr, PROJECT_LISTS[activeList].label);
   }
 
   async function closeProject() {
@@ -261,7 +266,7 @@ export function setupHeadsetView(introFinished) {
   }
 
   document.addEventListener('portfolio:menu-select', event => {
-    if (event.detail?.id === 'projects') openProject();
+    if (isProjectList(event.detail?.id)) openProject(event.detail.id);
     else if (event.detail?.id === 'back') closeProject();
   });
 
