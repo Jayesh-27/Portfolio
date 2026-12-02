@@ -10,7 +10,11 @@
 // `card` is what shows when the entry is chosen: `kicker` (small, over the title), `title`, `org`,
 // `bullets` and `projects` (ids from project-data.js; each becomes a button that opens that project,
 // and its Back pill returns here). `photos` ([{ src, caption }]) show as prints beside the card; put
-// the files in public/img/experience/. `logo` is { image } or { text } (a monogram) or { icon }.
+// the files in public/img/experience/. `logo` is { image } (shown whole on a white badge; add
+// `cover: true` for a square mark on its own dark ground that fills the badge), { text } (a monogram)
+// or { icon }. Logos: VESIT's emblem (also VES Polytechnic's, the owner's choice) from his BlackBook
+// report; Parallax Labs from its YourStory profile (its own site is gone); YouthBuzz's app icon and
+// VyuXR's X mark (cropped from its wordmark) from their own websites, 2026-12-02.
 //
 // Keep every line factual. Sources: the owner's resume (Jayesh_Resume.pdf) and what he said on
 // 2026-12-02 (Brightness at Parallax Labs; prototyping and optimizing at Youth Buzz, where he worked on
@@ -18,7 +22,7 @@
 
 // The two lines at the top left of the panel. Swap them freely.
 export const EXPERIENCE_INTRO = {
-  heading: ['Hardware first.', 'Then worlds you', 'can step into.'],
+  heading: ['From robotics', 'to mixed reality.'],
   text: 'Point at a logo to see what I did there.',
 };
 
@@ -30,7 +34,7 @@ export const EXPERIENCE = [
     t: 0.05,
     lane: 0,
     segment: { from: 0, to: 0.42 }, // the education line it owns, lit when chosen
-    logo: { text: 'VES' },
+    logo: { image: '/img/experience/vesit.png' },
     card: {
       kicker: 'Education · 2021 – 2024',
       title: 'Diploma, Automation & Robotics',
@@ -44,10 +48,10 @@ export const EXPERIENCE = [
     t: 0.255,
     lane: 1,
     branch: { from: 0.165, to: 0.345 },
-    logo: { text: 'PL' },
+    logo: { image: '/img/experience/parallax-labs.webp', cover: true },
     card: {
       kicker: 'Internship · Jun – Jul 2023',
-      title: 'Game Programming Intern',
+      title: 'Game Development Intern',
       org: 'Parallax Labs · Mumbai',
       bullets: [
         'Worked on Brightness: a slider in the headset that dims a real bulb',
@@ -93,7 +97,7 @@ export const EXPERIENCE = [
     t: 0.68,
     lane: 1,
     branch: { from: 0.6, to: 0.775 },
-    logo: { text: 'YB' },
+    logo: { image: '/img/experience/youth-buzz.png' },
     card: {
       kicker: 'Internship · Jun 2025 – Mar 2026',
       title: 'Game Development Intern',
@@ -112,7 +116,7 @@ export const EXPERIENCE = [
     t: 0.9,
     lane: 1,
     branch: { from: 0.82, to: 1 },
-    logo: { text: 'VX' },
+    logo: { image: '/img/experience/vyuxr.webp', cover: true },
     card: {
       kicker: 'Now · Since Nov 2026',
       title: 'Unity / XR Intern',

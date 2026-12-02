@@ -2,6 +2,7 @@ import { lensAlignment } from './lens-geometry.js';
 import { createMenuFallback } from './vr-menu-fallback.js';
 import { createProjectPage } from './project-page.js';
 import { isZoomPanel, ZOOM_PANELS } from './project-lists.js';
+import { RESUME_PDF } from './resume-data.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -170,7 +171,11 @@ export function setupHeadsetView(introFinished) {
     .then(() => new Promise(resolve => ('requestIdleCallback' in window ? requestIdleCallback(resolve, { timeout: 1500 }) : setTimeout(resolve, 400))))
     .then(() => import('./vr-scene.js'))
     .then(module => module.createVRScene({ view, image, menu, onLost: handleVRLost }))
-    .catch(() => null)
+    .catch(error => {
+      // Say why, so a flat menu can be traced (a warning, not an error: the flat menu is a working fallback).
+      console.warn('3D menu unavailable, using the flat menu:', error);
+      return null;
+    })
     .then(instance => {
       vr = instance;
       vrSettled = true;
@@ -266,7 +271,9 @@ export function setupHeadsetView(introFinished) {
   }
 
   document.addEventListener('portfolio:menu-select', event => {
-    if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
+    // Without the 3D panel there is nothing to zoom into for the resume: open the PDF itself.
+    if (event.detail?.id === 'resume' && !vr) window.open(RESUME_PDF, '_blank', 'noopener');
+    else if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
     else if (event.detail?.id === 'back') closeProject();
   });
 
@@ -339,6 +346,14 @@ export function setupHeadsetView(introFinished) {
 
   addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    // On the resume, Up / Down scroll the sheet first (Up at its top still goes back).
+    if (scene === 'projects' && ['ArrowDown', 'PageDown', 'ArrowUp', 'PageUp'].includes(event.key)) {
+      const step = event.key === 'ArrowDown' || event.key === 'PageDown' ? 1 : -1;
+      if (vr?.scrollSheet?.(step)) {
+        event.preventDefault();
+        return;
+      }
+    }
     const forward = event.key === 'ArrowDown' || event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey);
     const back = event.key === 'Escape' || event.key === 'ArrowUp' || event.key === 'PageUp' || (event.key === ' ' && event.shiftKey);
     if (forward && heroReady && scene === 'hero') {

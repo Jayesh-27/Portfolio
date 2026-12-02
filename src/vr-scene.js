@@ -32,6 +32,7 @@ import { LENS, lensRects } from './lens-geometry.js';
 import { PROJECT_DETAILS, PROJECT_ORDER } from './project-data.js';
 import { PROJECT_LISTS, ZOOM_PANELS } from './project-lists.js';
 import { EXPERIENCE, EXPERIENCE_DEFAULT, EXPERIENCE_INTRO } from './experience-data.js';
+import { RESUME_SHEET } from './resume-data.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -932,8 +933,9 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
     const padY = 0.014 * s;
     const gapX = 0.018 * s;
     for (const link of page.links) {
+      const glyph = link.download ? '↓' : '↗';
       ctx.font = font(800, arrowPx);
-      const arrowWidth = ctx.measureText('↗').width;
+      const arrowWidth = ctx.measureText(glyph).width;
       const label = link.label.toUpperCase();
       ctx.font = font(700, labelPx);
       const labelWidth = ctx.measureText(label).width + label.length * labelPx * 0.12;
@@ -965,7 +967,7 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
         ctx.font = font(800, arrowPx);
         ctx.fillStyle = PAGE.accent;
         ctx.textBaseline = 'middle';
-        ctx.fillText('↗', x + boxWidth - padX - arrowWidth, y + boxHeight / 2);
+        ctx.fillText(glyph, x + boxWidth - padX - arrowWidth, y + boxHeight / 2);
         ctx.textBaseline = 'top';
         pageBoxes.links.push({ x, y, w: boxWidth, h: boxHeight, r: 0.014 * s });
       }
@@ -1272,15 +1274,11 @@ function drawTimelineLines(ctx, geo, unit) {
   }
 }
 
-// The chosen entry's stretch of line, a little brighter and wider in the same blue, and a ring round its logo.
+// The chosen entry's stretch of line, a little brighter and wider in the same blue.
 function drawTimelineHighlight(ctx, geo, unit, entry) {
   if (!entry) return;
   tracePath(ctx, geo, unit, entryCommands(geo, entry));
   strokeGlow(ctx, unit, 0.0068, 'rgba(206, 222, 255, 0.98)', 'rgba(130, 180, 255, 0.95)', 0.026);
-  const c = timelinePoint(geo, entry.t, entry.lane);
-  ctx.beginPath();
-  ctx.arc(c.x * unit, c.y * unit, (geo.node + 0.011) * unit, 0, Math.PI * 2);
-  strokeGlow(ctx, unit, 0.0028, 'rgba(206, 222, 255, 0.7)', 'rgba(130, 180, 255, 0.9)', 0.02);
 }
 
 // A logo button: a round badge on the line, a monogram, an image on white, or an icon.
@@ -1290,7 +1288,7 @@ function drawNode(ctx, w, h, item, hovered) {
   const cx = w / 2;
   const cy = h / 2;
   const image = logo.image ? loadImage(logo.image) : null;
-  const onWhite = Boolean(image?.ready);
+  const onWhite = Boolean(image?.ready) && !logo.cover;
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -1301,13 +1299,16 @@ function drawNode(ctx, w, h, item, hovered) {
   ctx.fillStyle = onWhite ? '#ffffff' : '#0f1626';
   ctx.fill();
   ctx.restore();
-  if (onWhite) {
+  if (image?.ready) {
+    // A square mark on its own ground fills the badge; anything else sits whole on white.
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.94, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * (logo.cover ? 1 : 0.94), 0, Math.PI * 2);
     ctx.clip();
     const { img } = image;
-    const scale = Math.min((r * 1.5) / img.naturalWidth, (r * 1.5) / img.naturalHeight);
+    const fit = logo.cover ? Math.max : Math.min;
+    const size = logo.cover ? r * 2 : r * 1.5;
+    const scale = fit(size / img.naturalWidth, size / img.naturalHeight);
     const iw = img.naturalWidth * scale;
     const ih = img.naturalHeight * scale;
     ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
@@ -1616,6 +1617,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   }
   // About & Experience: the timeline (experience-data.js). It opens with the same zoom as Projects.
   CONTENT.about = { title: ZOOM_PANELS.about.title, subtitle: '', back: true, timeline: true, items: [] };
+  // Resume: the sheet itself, large and scrolling, with its buttons beside it (resume-data.js).
+  CONTENT.resume = { title: ZOOM_PANELS.resume.title, subtitle: '', back: true, sheet: RESUME_SHEET, items: [] };
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
     CONTENT[id] = {
       title: detail.title,
@@ -1646,6 +1649,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const isProject = id => Boolean(CONTENT[id]?.pages);
   const isList = id => Boolean(CONTENT[id]?.list);
   const isTimeline = id => Boolean(CONTENT[id]?.timeline);
+  const isSheet = id => Boolean(CONTENT[id]?.sheet);
+  // The resume sheet's scroll: 0 = top, 1 = bottom; `sheetTarget` is where the wheel sent it.
+  let sheetScroll = 0;
+  let sheetTarget = 0;
+  let sheet = null; // its meshes while built
   // A project opened from the Experience timeline returns there; otherwise to its list.
   let returnTo = null;
   const backTarget = () => returnTo ?? CONTENT[contentId].parent;
@@ -1683,6 +1691,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
       cardFade = 1;
     }
     if (!isProject(id)) returnTo = null;
+    if (isSheet(id) && !isSheet(contentId)) {
+      sheetScroll = 0;
+      sheetTarget = 0;
+    }
     contentId = id;
     builtContent = ''; // the panel meshes belong to the old items; rebuild on the next layout
     pageIndex = isList(id) ? listPage : 0;
@@ -1707,18 +1719,30 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function makeItems() {
     const content = CONTENT[contentId];
     let defs;
-    if (content.pages) {
+    if (content.sheet) {
+      defs = [
+        ...content.sheet.links.map((link, i) => ({
+          id: `link-${i}`,
+          label: `${link.label}: ${link.text} (${link.download ? 'downloads the file' : 'opens in a new tab'})`,
+          kind: 'link',
+          url: link.url,
+          download: link.download,
+        })),
+        { id: 'back', label: '‹  Back', kind: 'back' },
+      ];
+    } else if (content.pages) {
       const links = (content.pages[pageIndex].links ?? []).map((link, i) => ({
         id: `link-${i}`,
-        label: `${link.label}: ${link.text} (opens in a new tab)`,
+        label: `${link.label}: ${link.text} (${link.download ? 'downloads the file' : 'opens in a new tab'})`,
         kind: 'link',
         url: link.url,
+        download: link.download,
       }));
       defs = [
         ...links,
         { id: 'prev', label: 'Previous page', kind: 'arrow' },
         { id: 'next', label: 'Next page', kind: 'arrow' },
-        { id: 'back', label: `‹  ${ZOOM_PANELS[backTarget()].label}`, kind: 'back' },
+        { id: 'back', label: backTarget() ? `‹  ${ZOOM_PANELS[backTarget()].label}` : '‹  Back', kind: 'back' },
       ];
     } else if (content.timeline) {
       // A button per logo (oldest first), a fixed set of project-button slots for the chosen card, Back.
@@ -1753,12 +1777,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
       button.type = 'button';
       button.dataset.id = def.id;
       button.textContent = def.kind === 'back'
-        ? (content.pages ? `Back to ${ZOOM_PANELS[backTarget()].label.toLowerCase()}` : 'Back')
+        ? (content.pages && backTarget() ? `Back to ${ZOOM_PANELS[backTarget()].label.toLowerCase()}` : 'Back')
         : def.label;
-      return { ...def, page: Boolean(content.pages || content.timeline), button, hover: 0, press: 0, pop: 1, disabled: false };
+      return { ...def, page: Boolean(content.pages || content.timeline || content.sheet), button, hover: 0, press: 0, pop: 1, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
     syncPageState();
+    if (content.sheet) {
+      pageStatus.textContent = `${content.title}. ${content.sheet.heading}. ${content.sheet.lead} Use Up and Down to scroll.`;
+      menu.append(pageStatus);
+    }
     if (content.timeline) syncEntry();
   }
 
@@ -1911,7 +1939,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       part.parent?.remove(part);
       part.geometry.dispose();
       for (const material of [].concat(part.material)) {
-        material.map?.dispose();
+        if (!material.map?.userData.keep) material.map?.dispose();
         material.alphaMap?.dispose();
         material.dispose();
       }
@@ -1922,6 +1950,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pageFrame = null;
     pagePaint = null;
     tl = null;
+    sheet = null;
     buttonRects.length = 0;
   }
 
@@ -1957,6 +1986,128 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // Panel-local position of a point given in panel units from the top left corner.
   const fromCorner = (x, y) => ({ x: -layout.width / 2 + x, y: layout.height / 2 - y });
 
+  // ---- Prepared textures ----------------------------------------------------------------------
+  //
+  // The panel swaps its content part-way through the zoom, when the motion is fastest. Painting a
+  // 2048-wide canvas, uploading a big image or compiling a shader there stalls a frame or more. So the
+  // heavy, unchanging textures of the timeline and the resume are made once (and uploaded while the menu
+  // is idle, see warmUp), kept across panel builds, and only reused at the swap.
+  const kept = new Map();
+  const cardScales = new Map();
+  function keep(key, make) {
+    let entry = kept.get(key);
+    if (!entry) {
+      entry = make();
+      entry.texture.userData.keep = true;
+      kept.set(key, entry);
+    }
+    return entry;
+  }
+
+  function timelineTextures(panelLayout) {
+    const geo = timelineGeometry(panelLayout);
+    const key = panelLayout.width > 1 ? 'wide' : 'tall';
+    const lines = keep(`timeline-lines-${key}`, () => makePageTexture(panelLayout.width, panelLayout.height, (ctx, w, h, unit) => drawTimelineLines(ctx, geo, unit)));
+    const highlight = keep(`timeline-glow-${key}`, () => {
+      const painted = { entry: entryId };
+      const made = makePageTexture(panelLayout.width, panelLayout.height, (ctx, w, h, unit) => {
+        drawTimelineHighlight(ctx, geo, unit, entryById(painted.entry));
+      }, 1024);
+      // The glow belongs to one entry; repaint it only when that changed.
+      made.show = id => {
+        if (painted.entry === id) return;
+        painted.entry = id;
+        made.paint();
+      };
+      return made;
+    });
+    return { geo, lines, highlight };
+  }
+
+  function sheetTextures(panelLayout, content) {
+    const key = panelLayout.width > 1 ? 'wide' : 'tall';
+    const geo = sheetGeometry(panelLayout);
+    // The side column: heading, lead and the two buttons, painted like a project page's text. Its button
+    // boxes are kept with it, so a reused texture still gets clickable buttons.
+    const side = keep(`sheet-side-${key}`, () => {
+      const page = { heading: content.sheet.heading, lead: content.sheet.lead, links: content.sheet.links };
+      let boxes = [];
+      const made = makePageTexture(panelLayout.width, panelLayout.height, (ctx, w, h, unit) => {
+        pageBoxes.links = [];
+        const rect = { x: geo.side.x * unit, y: geo.side.y * unit, w: geo.side.w * unit, h: geo.side.h * unit };
+        let scale = panelLayout.width > 1 ? 1.1 : 1.5;
+        while (scale > 0.6 && flowPage(ctx, page, null, rect, unit, scale, false) > rect.h) scale -= 0.05;
+        flowPage(ctx, page, null, rect, unit, scale, true);
+        boxes = pageBoxes.links;
+      });
+      made.boxes = boxes;
+      return made;
+    });
+    const image = loadImage(content.sheet.image);
+    const map = image.ready
+      ? keep(`sheet-map:${content.sheet.image}`, () => {
+        const texture = new Texture(image.img);
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = 8;
+        texture.needsUpdate = true;
+        return { texture };
+      }).texture
+      : null;
+    return { geo, side, image, map };
+  }
+
+  // While the menu is idle, make the timeline's and the resume's textures for this screen's panel shape,
+  // upload them and compile the draw-in shader, so the zoom never waits for any of it.
+  let warmed = '';
+  function warmUp() {
+    const shape = innerWidth / innerHeight > 1.05 ? 'detail-wide' : 'detail-tall';
+    if (warmed === shape || lost) return;
+    const panelLayout = LAYOUTS[shape];
+    const sheetImage = loadImage(CONTENT.resume.sheet.image);
+    if (!sheetImage.ready) {
+      sheetImage.promise.then(() => idle(warmUp));
+      return;
+    }
+    warmed = shape;
+    const { lines, highlight } = timelineTextures(panelLayout);
+    const { side, map } = sheetTextures(panelLayout, CONTENT.resume);
+    for (const texture of [lines.texture, highlight.texture, side.texture, map]) if (texture) renderer.initTexture(texture);
+    if (!running) keepPrograms(); // it draws on the canvas, so only while the menu is not showing
+    else warmed = '';
+  }
+
+  // three.js frees a shader program as soon as no material uses it, so a program compiled ahead of time
+  // would be thrown away and compiled again at the swap (measured: 20-55 ms in one frame). One small
+  // material of each kind the timeline, the resume and the project pictures use is kept alive, never
+  // drawn, so their programs stay compiled. Compiled against the real scene, so the programs match.
+  let programsKept = false;
+  function keepPrograms() {
+    if (programsKept) return;
+    programsKept = true;
+    const dummy = makeTexture(4, 4, ctx => ctx.fillRect(0, 0, 4, 4));
+    const keepScene = new Scene();
+    for (const material of [
+      revealMaterial(dummy, { reveal: { value: 1 }, axis: { value: 0 } }),
+      new MeshBasicMaterial({ map: dummy, alphaMap: dummy, transparent: true, depthWrite: false }),
+      new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
+    ]) {
+      material.opacity = 0; // drawn once, invisibly
+      const mesh = new Mesh(new PlaneGeometry(0.01, 0.01), material);
+      mesh.position.z = -PANEL_DISTANCE;
+      keepScene.add(mesh);
+    }
+    renderer.compile(keepScene, leftEye, scene);
+    // The browser finishes compiling a program only when it is first drawn, so draw them once now (fully
+    // transparent, on the hidden canvas; the menu clears it before its first frame).
+    const lights = scene.children.filter(child => child.isLight);
+    keepScene.add(...lights.map(light => light.clone()));
+    keepScene.environment = scene.environment;
+    renderer.setViewport(0, 0, 2, 2);
+    renderer.render(keepScene, leftEye);
+    renderer.clear();
+  }
+  const idle = fn => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 300));
+
   function buildTimeline() {
     const geo = timelineGeometry(layout);
     const uniforms = { reveal: { value: 0 }, axis: { value: geo.axis === 'x' ? 0 : 1 } };
@@ -1970,42 +2121,46 @@ export async function createVRScene({ view, image, menu, onLost }) {
       return mesh;
     };
     // The line and its labels, then the chosen entry's glow over it: both drawn on by the reveal.
-    const lines = makePageTexture(layout.width, layout.height, (ctx, w, h, unit) => drawTimelineLines(ctx, geo, unit));
+    const { lines, highlight } = timelineTextures(layout);
+    highlight.show(entryId);
     tl.lines = plane(null, layout.width, layout.height, 1.2, 0.004, revealMaterial(lines.texture, uniforms));
-    const highlight = makePageTexture(layout.width, layout.height, (ctx, w, h, unit) => drawTimelineHighlight(ctx, geo, unit, entryById(entryId)), 1024);
     tl.highlight = plane(null, layout.width, layout.height, 1.25, 0.005, revealMaterial(highlight.texture, uniforms));
-    tl.paintHighlight = highlight.paint;
+    tl.paintHighlight = () => highlight.show(entryId);
 
     // NOW: a ring that keeps pulsing out of the end of the line.
     const nowPoint = timelinePoint(geo, 1, 0);
     const now = fromCorner(nowPoint.x, nowPoint.y);
-    tl.pulse = plane(makeTexture(128, 128, (ctx, w) => {
+    tl.pulse = plane(keep('timeline-pulse', () => ({ texture: makeTexture(128, 128, (ctx, w) => {
       ctx.beginPath();
       ctx.arc(w / 2, w / 2, w * 0.4, 0, Math.PI * 2);
       ctx.lineWidth = w * 0.06;
       ctx.strokeStyle = 'rgba(190, 212, 255, 1)';
       ctx.stroke();
-    }), 0.05, 0.05, 1.22, 0.0045);
+    }) })).texture, 0.05, 0.05, 1.22, 0.0045);
     tl.pulse.position.x = now.x;
     tl.pulse.position.y = now.y;
 
     if (geo.intro) {
       const introHeight = 0.24;
-      const texture = makeTexture(1024, (1024 * introHeight) / geo.intro.w, (ctx, w, h) => drawTimelineIntro(ctx, w, h, w / geo.intro.w));
+      const { texture } = keep('timeline-intro', () => ({ texture: makeTexture(1024, (1024 * introHeight) / geo.intro.w, (ctx, w, h) => drawTimelineIntro(ctx, w, h, w / geo.intro.w)) }));
       tl.intro = plane(texture, geo.intro.w, introHeight, 1.3, 0.006);
       const at = fromCorner(geo.intro.x + geo.intro.w / 2, geo.intro.y + introHeight / 2);
       tl.intro.position.x = at.x;
       tl.intro.position.y = at.y;
     }
 
-    // The card: one canvas, repainted when the chosen entry changes.
+    // The card: one canvas per panel shape, kept, and repainted when the chosen entry changes.
     const card = geo.card;
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = Math.round((1024 * card.h) / card.w);
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 8;
+    const { texture } = keep(`timeline-card-${layoutName}`, () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = Math.round((1024 * card.h) / card.w);
+      const made = new CanvasTexture(canvas);
+      made.colorSpace = SRGBColorSpace;
+      made.anisotropy = 8;
+      return { texture: made };
+    });
+    const canvas = texture.image;
     tl.cardCanvas = canvas;
     tl.cardUnit = canvas.width / card.w;
     tl.cardTexture = texture;
@@ -2016,7 +2171,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
     tl.card.position.y = at.y;
     const ctx = canvas.getContext('2d');
     const photoWidth = geo.axis === 'y' ? (card.x + card.w - geo.photos.x) * tl.cardUnit : 0;
-    tl.cardScale = cardScale(ctx, canvas.width, canvas.height, tl.cardUnit, photoWidth);
+    const scaleKey = `${layoutName}:${canvas.width}x${canvas.height}`;
+    if (!cardScales.has(scaleKey)) cardScales.set(scaleKey, cardScale(ctx, canvas.width, canvas.height, tl.cardUnit, photoWidth));
+    tl.cardScale = cardScales.get(scaleKey);
     paintCard();
     buildPrints();
   }
@@ -2138,6 +2295,81 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
   }
 
+  // ---- Resume sheet ---------------------------------------------------------------------------
+
+  // Where the sheet and its side column go, in panel units from the top left corner.
+  function sheetGeometry(panelLayout = layout) {
+    if (panelLayout.width > 1) {
+      return { view: { x: 0.06, y: 0.19, w: 1.02, h: 0.64 }, side: { x: 1.13, y: 0.19, w: 0.31, h: 0.42 } };
+    }
+    return { view: { x: 0.06, y: 0.18, w: 0.8, h: 0.86 }, side: { x: 0.06, y: 1.08, w: 0.8, h: 0.24 } };
+  }
+
+  // The sheet is the whole page image in a fixed window: its texture shows a slice (repeat) and scrolling
+  // moves the slice (offset), so a scroll changes a uniform, never a canvas.
+  function buildSheet() {
+    const content = CONTENT[contentId];
+    const geo = sheetGeometry();
+    sheet = { geo, mesh: null, track: null, thumb: null, repeat: 1 };
+    const { side, image: entry, map } = sheetTextures(layout, content);
+    pageBoxes.links = side.boxes;
+    pageMesh = new Mesh(new PlaneGeometry(layout.width, layout.height), new MeshBasicMaterial({ map: side.texture, transparent: true, depthWrite: false }));
+    pageMesh.renderOrder = 1.5;
+    pageMesh.position.set(0, 0, 0.006);
+    pageMesh.userData.baseX = 0;
+    pageFrame = { unit: side.texture.image.width / layout.width, left: -layout.width / 2, top: layout.height / 2 };
+    pagePaint = null;
+    panelGroup.add(pageMesh);
+    panelParts.push(pageMesh);
+
+    if (!map) {
+      const built = sheet;
+      entry.promise.then(() => {
+        if (sheet === built && entry.ready && running) buildPanel(layoutName);
+      });
+      return;
+    }
+    const { view } = geo;
+    // The page is as wide as the window; the window shows `repeat` of its height.
+    const pageHeight = view.w * (entry.img.naturalHeight / entry.img.naturalWidth);
+    sheet.repeat = Math.min(1, view.h / pageHeight);
+    map.repeat.set(1, sheet.repeat);
+    sheet.map = map;
+    const mesh = new Mesh(
+      new PlaneGeometry(view.w, view.h),
+      new MeshBasicMaterial({ map, alphaMap: mediaMask({ w: view.w, h: view.h }), transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    const at = fromCorner(view.x + view.w / 2, view.y + view.h / 2);
+    mesh.position.set(at.x, at.y, 0.004);
+    mesh.renderOrder = 1.3;
+    panelGroup.add(mesh);
+    panelParts.push(mesh);
+    sheet.mesh = mesh;
+    if (sheet.repeat >= 1) return;
+    // A thin scroll bar beside the sheet: the track, and a thumb as tall as the visible share.
+    const bar = (height, color, opacity, order) => {
+      const part = new Mesh(new PlaneGeometry(0.008, height), new MeshBasicMaterial({ color, transparent: true, depthWrite: false, opacity }));
+      part.renderOrder = order;
+      panelGroup.add(part);
+      panelParts.push(part);
+      part.userData.opacity = opacity;
+      return part;
+    };
+    const x = -layout.width / 2 + view.x + view.w + 0.016;
+    sheet.track = bar(view.h, 0xffffff, 0.12, 1.31);
+    sheet.track.position.set(x, at.y, 0.004);
+    sheet.thumb = bar(view.h * sheet.repeat, 0xa3bcff, 0.85, 1.32);
+    sheet.thumb.position.set(x, at.y, 0.005);
+  }
+
+  // Scroll the sheet a step (down = +1). Returns false at the top going up (so the panel can zoom out).
+  function scrollSheet(step) {
+    if (!sheet || sheet.repeat >= 1) return step > 0;
+    if (step < 0 && sheetTarget <= 0.001) return false;
+    sheetTarget = MathUtils.clamp(sheetTarget + step * 0.3, 0, 1);
+    return true;
+  }
+
   function selectEntry(id) {
     if (id === entryId || !entryById(id)) return;
     entryId = id;
@@ -2180,6 +2412,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
     const pad = 0.06;
     if (content.timeline) buildTimeline();
+    if (content.sheet) buildSheet();
     if (content.pages) {
       // The page texture covers the whole panel; the panel itself draws the title and header line.
       const boxWidth = layout.width;
@@ -2227,10 +2460,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
     items.forEach(item => {
       const make = (hovered, order, width, height) => {
         const textureWidth = 320;
+        const paint = () => makeTexture(textureWidth, textureWidth * height / width, (ctx, w, h) => drawButton(ctx, w, h, item, hovered));
+        // A timeline logo looks the same every time: keep its two textures instead of repainting them.
+        const map = item.kind === 'node' ? keep(`node:${item.entry}:${hovered}`, () => ({ texture: paint() })).texture : paint();
         const mesh = new Mesh(
           new PlaneGeometry(width, height),
           new MeshBasicMaterial({
-            map: makeTexture(textureWidth, textureWidth * height / width, (ctx, w, h) => drawButton(ctx, w, h, item, hovered)),
+            map,
             transparent: true,
             depthWrite: false,
           }),
@@ -2249,6 +2485,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
         const size = geo.node * 3;
         item.idle = make(false, 2, size, size);
         item.glow = make(true, 3, size, size);
+        // Flat, like a link: lifted towards the viewer it would slide off its place on the line.
+        item.flat = true;
         item.base = new Vector3(x, y, 0.012);
         item.rect = { x, y, w: geo.node * 2, h: geo.node * 2 };
         buttonRects.push(item.rect);
@@ -2413,9 +2651,6 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const end = new Vector3();
   const eyeViews = [[leftEye, 0], [rightEye, 1]];
   let inBridge = false;
-  // Which lens the mouse is steering (0 left, 1 right; -1 not chosen yet). It sticks while the
-  // mouse wanders over the nose or the other lens, so the controller never flips sides mid-move.
-  let aimLens = -1;
   // The Projects zoom: { u: 0..1 how far the right lens has grown, grow, rects: both lenses as they are now }.
   // Null while the headset is at rest. Supplied by project-page.js, which also zooms the artwork.
   let zoom = null;
@@ -2453,7 +2688,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const lensWidth = (zoomed ? rects[1].rx / zoom.grow : rects[1].rx) * 2;
     // Projects content is laid out for the whole screen; the menu for the lens.
     const widePanel = contentId !== 'menu' ? screenAspect > 1.05 : lensWidth >= 280;
-    const wanted = `${isProject(contentId) || isTimeline(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
+    const wanted = `${isProject(contentId) || isTimeline(contentId) || isSheet(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
     if (wanted !== layoutName || builtContent !== contentId) buildPanel(wanted);
 
     // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to fill about
@@ -2465,7 +2700,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
     // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
     // On a phone, a project's pages are text; a smaller controller leaves more of them readable.
-    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) || isTimeline(contentId) ? 0.42 : 0.6;
+    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) || isTimeline(contentId) || isSheet(contentId) ? 0.42 : 0.6;
     handScale = 1 + (screenHand * fit - 1) * blend;
     model.scale.setScalar(tune.scale * handScale);
     const nudge = (0.03 * fit * blend);
@@ -2495,6 +2730,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pointer.y = y;
     pointer.known = true;
     if (!rects.length) return;
+    // While the lens zooms in or out, the aim holds still: the pointer's place relative to a growing,
+    // moving lens changes every frame and would swing the controller. The next move after it settles
+    // aims again.
+    if (zoom && zoom.u > 0 && zoom.u < 1) return;
     const [a, b] = rects;
     if (zoom && zoom.u > 0) {
       // Zooming into the right lens: it is the only view that matters.
@@ -2503,16 +2742,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
       aim.v = MathUtils.clamp(-(y - b.cy) / b.ry, -1.15, 1.15);
       return;
     }
-    // First sighting: steer the lens nearest the pointer. After that, hand over to the other lens
-    // only near its far edge, where both lenses agree the controller points at that side, so the
-    // hand-over is seamless instead of swinging the controller to the opposite edge.
-    if (aimLens < 0) aimLens = Math.abs(x - a.cx) <= Math.abs(x - b.cx) ? 0 : 1;
-    else if (aimLens === 1 && x <= Math.max(a.cx - a.rx * 0.85, 4)) aimLens = 0;
-    else if (aimLens === 0 && x >= Math.min(b.cx + b.rx * 0.85, innerWidth - 4)) aimLens = 1;
-    const lens = aimLens ? b : a;
-    inBridge = Math.abs(x - lens.cx) > lens.rx;
-    aim.u = MathUtils.clamp((x - lens.cx) / lens.rx, -1.15, 1.15);
-    aim.v = MathUtils.clamp(-(y - lens.cy) / lens.ry, -1.15, 1.15);
+    // The whole headset view steers one controller: the middle of the screen (between the lenses) aims
+    // at the middle of the panel, and the lenses' outer edges at its sides (the owner's request,
+    // 2026-12-02; before, the pointer steered one lens directly and stuck at its edge over the nose).
+    const mid = (a.cx + b.cx) / 2;
+    const span = Math.max(1, b.cx + b.rx - mid);
+    inBridge = false;
+    aim.u = MathUtils.clamp((x - mid) / span, -1.15, 1.15);
+    aim.v = MathUtils.clamp(-(y - (a.cy + b.cy) / 2) / ((a.ry + b.ry) / 2), -1.15, 1.15);
   }
 
   function aimAtItem(item) {
@@ -2564,8 +2801,24 @@ export async function createVRScene({ view, image, menu, onLost }) {
     return true;
   }
 
+  // A link button: a download saves the file, anything else opens in a new tab.
+  function openLink(item) {
+    if (item.download) {
+      const anchor = document.createElement('a');
+      anchor.href = item.url;
+      anchor.download = item.download;
+      anchor.click();
+    } else {
+      window.open(item.url, '_blank', 'noopener');
+    }
+  }
+
   function select(item) {
     if (stopping || !running || item.disabled) return;
+    if (isSheet(contentId) && item.kind === 'link') {
+      openLink(item);
+      return;
+    }
     if (isTimeline(contentId) && item.kind === 'node') {
       selectEntry(item.entry);
       return;
@@ -2579,10 +2832,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (isProject(contentId)) {
       // Inside a project the arrows turn pages and Back returns to the list (or the timeline) it came
       // from; none of it leaves the headset.
-      if (item.kind === 'link') window.open(item.url, '_blank', 'noopener');
+      if (item.kind === 'link') openLink(item);
       else if (item.id === 'next') turnPage(1);
       else if (item.id === 'prev') turnPage(-1);
-      else if (item.id === 'back') openContent(backTarget());
+      else if (item.id === 'back' && backTarget()) openContent(backTarget());
+      // A page with nowhere to go back to (Resume) zooms out to the menu, like a list's Back pill.
+      else if (item.id === 'back') document.dispatchEvent(new CustomEvent('portfolio:menu-select', { detail: { id: 'back' } }));
       return;
     }
     if (item.kind === 'arrow') {
@@ -2844,7 +3099,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     hand.position.set(handBase.x + 0.35 * slide, handBase.y - 0.32 * slide + Math.sin(time * 1.3) * 0.004 * sway, handBase.z + 0.1 * slide);
     updateTip();
     updateHover();
-    if (tl && aimMode === 'mouse' && hovered?.kind === 'node') {
+    // No choosing while the panel zooms (the ray sweeps across it without the visitor moving).
+    if (tl && aimMode === 'mouse' && hovered?.kind === 'node' && (!zoom || zoom.u >= 1)) {
       if (dwellItem !== hovered) {
         dwellItem = hovered;
         dwell = 0;
@@ -2932,7 +3188,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
         mesh.position.set(item.base.x, item.base.y + offset, item.base.z + lift);
         mesh.scale.setScalar(Math.max(0.001, scale));
       }
-      item.idle.material.opacity = presence * shown;
+      // A lifted logo would show its resting copy beside it, so that one fades out under it.
+      item.idle.material.opacity = presence * shown * (item.kind === 'node' ? 1 - item.hover : 1);
       item.glow.material.opacity = presence * shown * item.hover;
     }
     panelParts[0].material.opacity = presence;
@@ -2948,13 +3205,31 @@ export async function createVRScene({ view, image, menu, onLost }) {
       if (mediaMesh) mediaMesh.material.opacity = clipReady ? 0 : presence * eased;
     }
 
+    if (sheet?.mesh) {
+      // The sheet eases to where the wheel sent it; only its texture offset moves.
+      sheetScroll += (sheetTarget - sheetScroll) * (reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 12));
+      if (Math.abs(sheetTarget - sheetScroll) < 0.0005) sheetScroll = sheetTarget;
+      sheet.map.offset.y = (1 - sheet.repeat) * (1 - sheetScroll);
+      const eased = 1 - (1 - pageFade) ** 3;
+      sheet.mesh.material.opacity = presence * eased;
+      if (sheet.thumb) {
+        const { view } = sheet.geo;
+        const top = layout.height / 2 - view.y;
+        const thumbHeight = view.h * sheet.repeat;
+        sheet.thumb.position.y = top - thumbHeight / 2 - (view.h - thumbHeight) * sheetScroll;
+        sheet.thumb.material.opacity = presence * eased * sheet.thumb.userData.opacity;
+        sheet.track.material.opacity = presence * eased * sheet.track.userData.opacity;
+      }
+    }
+
     // Ray + cursor dot
     rayVisible += (rayTarget - rayVisible) * (1 - Math.exp(-dt * 14));
     const visible = presence * rayVisible;
     rayMaterial.opacity = 0.9 * visible;
     cursor.material.opacity = visible;
     ray.visible = visible > 0.01;
-    cursor.visible = ray.visible;
+    // Over a logo the ray ends on its glow; the cursor ring would cover the logo.
+    cursor.visible = ray.visible && hovered?.kind !== 'node';
     if (ray.visible) {
       panelGroup.updateMatrixWorld(true);
       end.set(hit.x, hit.y, 0.03 + (hovered ? hovered.hover * 0.045 : 0)).applyMatrix4(panelGroup.matrixWorld);
@@ -3020,6 +3295,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const resolve = stopResolve;
     stopResolve = null;
     resolve?.();
+    // A warm-up put off because the menu was running happens now.
+    if (!warmed) idle(warmUp);
   }
 
   const resizeObserver = new ResizeObserver(() => { if (running) layoutScene(); });
@@ -3063,6 +3340,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   applyContent('menu');
   buildPanel('wide');
+  idle(warmUp);
+  addEventListener('resize', () => idle(warmUp));
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lost = true;
@@ -3110,7 +3389,6 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       pressValue = 0;
       inBridge = false;
-      aimLens = -1;
       aim.u = DEFAULT_AIM.u;
       aim.v = DEFAULT_AIM.v;
       aimMode = 'mouse';
@@ -3136,7 +3414,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Escape, scroll up (on a project's first page) and a downward flick call this first: inside a project it goes back to the list
     // (or the timeline) it came from and returns true; anywhere else it does nothing and returns false.
     stepBack() {
-      if (!running || stopping || !isProject(contentId)) return false;
+      if (!running || stopping || !isProject(contentId) || !backTarget()) return false;
       openContent(backTarget());
       return true;
     },
@@ -3144,17 +3422,24 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Returns false when it does nothing here: in the main menu, or scrolling up on the first page
     // (from a project that steps back to the list, from the list it zooms back out).
     scrollPage(step) {
-      if (!running || stopping || !isPaged() || !(isProject(contentId) || isList(contentId))) return false;
+      if (!running || stopping) return false;
+      if (isSheet(contentId)) return scrollSheet(step);
+      if (!isPaged() || !(isProject(contentId) || isList(contentId))) return false;
       if (step < 0 && pageIndex === 0) return false;
       turnPage(step);
       return true;
+    },
+    // Up / Down (and Page Up / Down) on the resume scroll its sheet; false anywhere else, or at the top
+    // going up, so the usual keys keep working.
+    scrollSheet(step) {
+      if (!running || stopping || !isSheet(contentId)) return false;
+      return scrollSheet(step);
     },
     // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.
     setZoom(state) {
       zoom = state;
       if (!running) return;
       layoutScene();
-      if (aimMode === 'mouse' && pointer.known && rayTarget) setAimFromPointer(pointer.x, pointer.y);
     },
     stop() {
       if (!running) return Promise.resolve();
