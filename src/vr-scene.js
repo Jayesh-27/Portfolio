@@ -4725,8 +4725,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       // offset goes to the shader in the ray's own space (its length axis is scaled to 0..1).
       rayControl.copy(tip).lerp(end, 0.55);
       rayBend.value.copy(tip).add(curveEnd).multiplyScalar(0.5);
-      // 0.75 rather than the exact 0.5: the curve bows 50% further than a true quadratic would.
-      rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(0.75);
+      // 1.125 rather than the exact 0.5: the curve bows 2.25x as far as a true quadratic would.
+      rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(1.125);
       rayBend.value.applyQuaternion(rayInverse.copy(ray.quaternion).invert());
       rayBend.value.z /= length;
       cursor.position.set(hit.x, hit.y, 0.03 + (hovered ? hovered.hover * 0.045 : 0) + 0.004);
