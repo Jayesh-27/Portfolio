@@ -6,6 +6,7 @@
 - Start Vite with `npm run dev`.
 - Run `npm run build` to check the production build. Use `npm run preview` to serve it locally.
 - Contact's Send needs secrets: copy `.env.example` to `.env.local` and fill it in (Telegram bot token and chat id, Web3Forms key). `npm run dev` and `npm run preview` serve `/api/contact` themselves (`vite.config.js`); a host must run `api/contact.js` as a serverless function (Vercel does by default) with the same variables set. Restart Vite after changing `.env.local` or `vite.config.js`.
+- Deployed on Vercel as project `jayesh27` (https://jayesh27.vercel.app), linked from this folder (`.vercel/`, git-ignored) and connected to the GitHub repo Jayesh-27/Portfolio, so a push to `main` deploys production (`npx vercel deploy --prod` from local files still works). Its production variables: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (secret) and `VITE_WEB3FORMS_KEY` (public config, built into the page, so redeploy after changing it). `.vercelignore` keeps `.env*`, `design/`, `exports/` and `backups/` out of uploads. Planned: a `jayesh27.is-a.dev` name via the owner's own is-a.dev pull request.
 
 ## Hero
 
@@ -69,7 +70,7 @@
 
 ## Working rules
 
-- Commit finished changes locally with a clear message. Never push, never touch the remote, never open PRs unless the owner says so.
+- Commit finished work locally (end commits with the `Co-Authored-By` line the harness gives you). Push only when the owner asks: `origin` is the public repo github.com/Jayesh-27/Portfolio, and a push to `main` deploys https://jayesh27.vercel.app. He wants a small public history, so before pushing, squash the unpushed local commits into one or a few with clear messages. Never force-push, never open PRs. The pre-squash history is kept in the local-only branch `full-history`; never push it (its early snapshots name collaborators).
 - Never invent experience or project facts. Do not mention ASP.NET Core. VRATS and the web shooter are allowed in the Projects list (the owner asked for them on 2026-12-01).
 - The preview pane pauses `requestAnimationFrame` when it is not visible. To inspect frames mid-animation, replace `requestAnimationFrame` and `performance.now` with a manual clock (fake time plus a queue you step), call `mcp__ccd_view__show_pane` with `preview` first, and wait for the pane to paint. Click the 3D buttons only after a pointer move so the ray has settled.
 

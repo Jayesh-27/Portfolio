@@ -146,7 +146,7 @@ export const PROJECT_DETAILS = {
         links: [source('PartyGames')],
         image: PARTY + 'whack.webp',
         video: CLIP + 'party-games/whack.mp4',
-        caption: 'Player vs player: Whack-a-Bunny against the other elephant',
+        caption: 'Whack-a-Bunny, player vs player',
       },
       {
         heading: 'How the games play',
@@ -157,7 +157,7 @@ export const PROJECT_DETAILS = {
         ],
         image: PARTY + 'keeper.webp',
         video: CLIP + 'party-games/keeper.mp4',
-        caption: 'Keeper Clash, with the other player in goal',
+        caption: 'Keeper Clash, player vs player',
       },
       {
         heading: 'Where it started',
@@ -236,7 +236,7 @@ export const PROJECT_DETAILS = {
         ],
         links: [source('PirateGame')],
         image: PIRATE + 'ships.webp',
-        caption: 'Two sloops under sail',
+        caption: 'Sailing the ship',
       },
       {
         heading: 'Cannons',
@@ -244,7 +244,7 @@ export const PROJECT_DETAILS = {
         bullets: ['Each shot uses a cannonball from your inventory', 'Smoke on launch, an explosion on impact'],
         image: PIRATE + 'cannon.webp',
         video: CLIP + 'pirate-game/cannon.mp4',
-        caption: 'A cannonball hitting the other ship',
+        caption: 'Ship-to-ship cannon combat',
       },
       {
         heading: 'A ship that floods',
@@ -254,7 +254,7 @@ export const PROJECT_DETAILS = {
           { heading: 'Repair', bullets: ['Hold a plank on a hole to patch it', 'Bail the water out with a bucket'] },
         ],
         image: PIRATE + 'flood.webp',
-        caption: 'Water pouring in through a hole',
+        caption: 'Hull damage and flooding',
       },
     ],
   },
@@ -334,7 +334,7 @@ export const PROJECT_DETAILS = {
         ],
         image: MR_PORTAL + 'grab.webp',
         video: CLIP + 'mr-portal/grab.mp4',
-        caption: 'Custom grabbing with hand tracking',
+        caption: 'Custom grabbing',
       },
     ],
   },

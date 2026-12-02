@@ -3813,8 +3813,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
       if (item.kind === 'back') {
         // The back pill sits in the header, right-aligned. On wide panels it widens for a longer list name;
         // on tall (phone) panels the title needs the room, so the label shrinks to fit instead.
-        const w = item.page && layout.width > 1 ? 0.18 : layout.width > 1 ? 0.25 * Math.max(1, item.label.length / 12) : 0.22;
-        const h = item.page && layout.width > 1 ? 0.06 : 0.085;
+        // In the Projects list and on a project's pages the pill is 10% smaller.
+        const scale = content.list || content.pages ? 0.9 : 1;
+        const w = scale * (item.page && layout.width > 1 ? 0.18 : layout.width > 1 ? 0.25 * Math.max(1, item.label.length / 12) : 0.22);
+        const h = scale * (item.page && layout.width > 1 ? 0.06 : 0.085);
         const x = layout.width / 2 - pad - w / 2;
         const y = layout.height / 2 - layout.header * 0.55;
         item.idle = make(false, 2, w, h);
@@ -4723,7 +4725,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       // offset goes to the shader in the ray's own space (its length axis is scaled to 0..1).
       rayControl.copy(tip).lerp(end, 0.55);
       rayBend.value.copy(tip).add(curveEnd).multiplyScalar(0.5);
-      rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(0.5);
+      // 0.75 rather than the exact 0.5: the curve bows 50% further than a true quadratic would.
+      rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(0.75);
       rayBend.value.applyQuaternion(rayInverse.copy(ray.quaternion).invert());
       rayBend.value.z /= length;
       cursor.position.set(hit.x, hit.y, 0.03 + (hovered ? hovered.hover * 0.045 : 0) + 0.004);

@@ -1,0 +1,10 @@
+# Never upload secrets or local-only folders to Vercel (keys are set in Vercel's settings instead).
+.env
+.env.local
+.env.*.local
+.claude
+backups
+design
+exports
+dist
+node_modules
