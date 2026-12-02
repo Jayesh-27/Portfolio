@@ -30,7 +30,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LENS, lensRects } from './lens-geometry.js';
 import { PROJECT_DETAILS, PROJECT_ORDER } from './project-data.js';
-import { PROJECT_LISTS } from './project-lists.js';
+import { PROJECT_LISTS, ZOOM_PANELS } from './project-lists.js';
+import { EXPERIENCE, EXPERIENCE_DEFAULT, EXPERIENCE_INTRO } from './experience-data.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -126,8 +127,8 @@ function drawPanel(ctx, w, h, layout, content) {
   const pad = (0.06 / layout.width) * w;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.textBaseline = 'middle';
-  if (content.pages) {
-    // A project's title is smaller and more tracked than a menu's or list's.
+  if (content.pages || content.timeline) {
+    // A project's (and the timeline's) title is smaller and more tracked than a menu's or list's.
     const px = (layout.height > 1 ? 0.04 : 0.034) * (w / layout.width);
     ctx.font = `800 ${px}px ${FONT}`;
     spacedText(ctx, content.title, pad, headerHeight * 0.55, px * 0.2);
@@ -476,9 +477,12 @@ const ICONS = {
   },
 };
 
+// Arrow textures are drawn on a canvas this much larger than the circle, so the hover glow isn't clipped square.
+const ARROW_MARGIN = 1.3;
+
 // A project page's arrows: next is filled, previous is an outline; a dim arrow stays visible.
 function drawPagerArrow(ctx, w, h, { id, disabled }, hovered) {
-  const size = Math.min(w, h);
+  const size = Math.min(w, h) / ARROW_MARGIN;
   const filled = id === 'next' && !disabled;
   const lit = hovered && !disabled;
   ctx.save();
@@ -510,7 +514,7 @@ function drawPagerArrow(ctx, w, h, { id, disabled }, hovered) {
 }
 
 function drawArrowButton(ctx, w, h, { id, disabled }, hovered) {
-  const size = Math.min(w, h);
+  const size = Math.min(w, h) / ARROW_MARGIN;
   const inset = hovered ? 4 : 3;
   ctx.save();
   ctx.globalAlpha = disabled ? 0.32 : 1;
@@ -546,7 +550,11 @@ function drawButton(ctx, w, h, item, hovered) {
     else drawArrowButton(ctx, w, h, item, hovered);
     return;
   }
-  if (kind === 'link') {
+  if (kind === 'node') {
+    drawNode(ctx, w, h, item, hovered);
+    return;
+  }
+  if (kind === 'link' || kind === 'goto') {
     // The button itself is painted on the page; this only lights it up, exactly over its outline
     // (same corners, no lift or scale, so the two never show as offset boxes).
     if (!hovered) return;
@@ -1118,10 +1126,433 @@ function drawListFooter(ctx, w, h, layout, index, count) {
   }
 }
 
-function makePageTexture(boxWidth, boxHeight, draw) {
+// ---- Experience timeline (experience-data.js) ------------------------------------------------------
+//
+// One line in one colour. Education runs along the middle; anything that ran at the same time splits
+// into a lane above or below and merges back when it ended; ongoing things run on to NOW. The lines and
+// their labels are one texture, drawn on with a left-to-right (top-to-bottom on a phone) reveal in the
+// shader, so the draw-in costs nothing per frame. The logos are buttons over it; the chosen entry's card
+// (and its photos, when it has any) is its own texture, repainted only when the choice changes.
+
+const LINE = 'rgba(160, 188, 255, 0.95)';
+const LINE_GLOW = 'rgba(120, 175, 255, 0.55)';
+// Panel units. `start` / `length` run along the time axis, `main` is the middle line across it.
+const TIMELINE = {
+  wide: {
+    // The line stops short of the right edge: the controller rests in the bottom right corner.
+    axis: 'x', start: 0.08, length: 0.98, main: 0.665, lane: 0.088, node: 0.034, rise: 0.055,
+    intro: { x: 0.06, y: 0.205, w: 0.7 },
+    card: { x: 0.84, y: 0.185, w: 0.6, h: 0.3 },
+    photos: { x: 0.06, y: 0.185, w: 0.72, h: 0.285 },
+  },
+  tall: {
+    axis: 'y', start: 0.235, length: 0.535, main: 0.46, lane: 0.13, node: 0.036, rise: 0.07,
+    intro: null,
+    card: { x: 0.06, y: 0.855, w: 0.8, h: 0.43 },
+    photos: { x: 0.56, y: 0.875, w: 0.28, h: 0.2 },
+  },
+};
+const timelineGeometry = layout => TIMELINE[layout.width > 1 ? 'wide' : 'tall'];
+const ENTRY_INDEX = new Map(EXPERIENCE.map((entry, index) => [entry.id, index]));
+const entryById = id => EXPERIENCE[ENTRY_INDEX.get(id)];
+
+// (t along time, lane across it) -> panel units.
+function timelinePoint(geo, t, lane) {
+  const along = geo.start + t * geo.length;
+  const across = geo.main - lane * geo.lane * (geo.axis === 'x' ? 1 : -1);
+  return geo.axis === 'x' ? { x: along, y: across } : { x: across, y: along };
+}
+
+// The S-curves of a branch, as path commands in (t, lane): leave the line, run along the lane, rejoin it.
+function branchCommands(geo, branch, lane) {
+  const rise = Math.min(geo.rise / geo.length, (branch.to - branch.from) / 2);
+  const { from, to } = branch;
+  return [
+    ['M', from, 0],
+    ['C', from + rise / 2, 0, from + rise / 2, lane, from + rise, lane],
+    ['L', to - rise, lane],
+    ['C', to - rise / 2, lane, to - rise / 2, 0, to, 0],
+  ];
+}
+
+function tracePath(ctx, geo, unit, commands) {
+  ctx.beginPath();
+  for (const [op, ...v] of commands) {
+    const points = [];
+    for (let i = 0; i < v.length; i += 2) {
+      const p = timelinePoint(geo, v[i], v[i + 1]);
+      points.push(p.x * unit, p.y * unit);
+    }
+    if (op === 'M') ctx.moveTo(...points);
+    else if (op === 'L') ctx.lineTo(...points);
+    else ctx.bezierCurveTo(...points);
+  }
+}
+
+// The stretch of line an entry owns: its branch, or its part of the education line.
+const entryCommands = (geo, entry) => (entry.branch
+  ? branchCommands(geo, entry.branch, entry.lane)
+  : [['M', entry.segment.from, 0], ['L', entry.segment.to, 0]]);
+
+function strokeGlow(ctx, unit, width, color, glow, blur) {
+  ctx.save();
+  ctx.lineWidth = width * unit;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = blur * unit;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The whole line, its labels and the NOW point, painted once per panel build.
+function drawTimelineLines(ctx, geo, unit) {
+  tracePath(ctx, geo, unit, [['M', 0, 0], ['L', 1, 0]]);
+  strokeGlow(ctx, unit, 0.0042, LINE, LINE_GLOW, 0.012);
+  for (const entry of EXPERIENCE) {
+    if (!entry.branch) continue;
+    tracePath(ctx, geo, unit, branchCommands(geo, entry.branch, entry.lane));
+    strokeGlow(ctx, unit, 0.0042, LINE, LINE_GLOW, 0.012);
+  }
+
+  const now = timelinePoint(geo, 1, 0);
+  ctx.beginPath();
+  ctx.arc(now.x * unit, now.y * unit, 0.011 * unit, 0, Math.PI * 2);
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(160, 200, 255, 0.95)';
+  ctx.shadowBlur = 0.02 * unit;
+  ctx.fill();
+  ctx.restore();
+  ctx.font = font(700, 0.0145 * unit);
+  ctx.fillStyle = PAGE.accent;
+  ctx.textBaseline = 'top';
+  spacedText(ctx, 'NOW', now.x * unit, (now.y + 0.024) * unit, 0.0035 * unit, 'center');
+
+  // Names and dates. Wide: on the middle line the name over the logo and the dates under it; in the lane
+  // above both over it, in the lane below both under it. Phone: beside the logo, away from the lanes.
+  const namePx = 0.0185;
+  const yearPx = 0.0138;
+  for (const entry of EXPERIENCE) {
+    const c = timelinePoint(geo, entry.t, entry.lane);
+    const r = geo.node;
+    const nameFont = font(700, namePx * unit);
+    const yearFont = font(600, yearPx * unit);
+    let name;
+    let years;
+    let align = 'center';
+    if (geo.axis === 'x') {
+      if (entry.lane < 0) {
+        name = { x: c.x, y: c.y + r + 0.012 };
+        years = { x: c.x, y: name.y + namePx * 1.3 };
+      } else if (entry.lane > 0) {
+        // Both over the logo: under it, the dates would cross the branch's curves.
+        years = { x: c.x, y: c.y - r - 0.011 - yearPx };
+        name = { x: c.x, y: years.y - 0.005 - namePx };
+      } else {
+        name = { x: c.x, y: c.y - r - 0.012 - namePx };
+        years = { x: c.x, y: c.y + r + 0.011 };
+      }
+    } else {
+      const right = entry.lane > 0;
+      align = right ? 'left' : 'right';
+      const x = c.x + (right ? 1 : -1) * (r + 0.02);
+      name = { x, y: c.y - namePx * 1.1 };
+      years = { x, y: c.y + namePx * 0.25 };
+    }
+    ctx.textBaseline = 'top';
+    ctx.font = nameFont;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.textAlign = align;
+    ctx.fillText(entry.name, name.x * unit, name.y * unit);
+    ctx.font = yearFont;
+    ctx.fillStyle = 'rgba(205, 214, 232, 0.78)';
+    spacedText(ctx, entry.years, years.x * unit, years.y * unit, 0.0012 * unit, align);
+  }
+}
+
+// The chosen entry's stretch of line, a little brighter and wider in the same blue, and a ring round its logo.
+function drawTimelineHighlight(ctx, geo, unit, entry) {
+  if (!entry) return;
+  tracePath(ctx, geo, unit, entryCommands(geo, entry));
+  strokeGlow(ctx, unit, 0.0068, 'rgba(206, 222, 255, 0.98)', 'rgba(130, 180, 255, 0.95)', 0.026);
+  const c = timelinePoint(geo, entry.t, entry.lane);
+  ctx.beginPath();
+  ctx.arc(c.x * unit, c.y * unit, (geo.node + 0.011) * unit, 0, Math.PI * 2);
+  strokeGlow(ctx, unit, 0.0028, 'rgba(206, 222, 255, 0.7)', 'rgba(130, 180, 255, 0.9)', 0.02);
+}
+
+// A logo button: a round badge on the line, a monogram, an image on white, or an icon.
+function drawNode(ctx, w, h, item, hovered) {
+  const logo = item.logo ?? {};
+  const r = w * 0.33;
+  const cx = w / 2;
+  const cy = h / 2;
+  const image = logo.image ? loadImage(logo.image) : null;
+  const onWhite = Boolean(image?.ready);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  if (hovered) {
+    ctx.shadowColor = 'rgba(120, 175, 255, 0.95)';
+    ctx.shadowBlur = w * 0.12;
+  }
+  ctx.fillStyle = onWhite ? '#ffffff' : '#0f1626';
+  ctx.fill();
+  ctx.restore();
+  if (onWhite) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.94, 0, Math.PI * 2);
+    ctx.clip();
+    const { img } = image;
+    const scale = Math.min((r * 1.5) / img.naturalWidth, (r * 1.5) / img.naturalHeight);
+    const iw = img.naturalWidth * scale;
+    const ih = img.naturalHeight * scale;
+    ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
+    ctx.restore();
+  } else if (logo.icon === 'trophy') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(r / 10, r / 10);
+    ctx.fillStyle = hovered ? '#ffffff' : 'rgba(225, 235, 255, 0.95)';
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); // cup
+    ctx.moveTo(-3.6, -5);
+    ctx.lineTo(3.6, -5);
+    ctx.lineTo(3.6, -1.6);
+    ctx.bezierCurveTo(3.6, 1.4, 1.6, 2.4, 0, 2.4);
+    ctx.bezierCurveTo(-1.6, 2.4, -3.6, 1.4, -3.6, -1.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); // handles
+    ctx.moveTo(-3.6, -4);
+    ctx.bezierCurveTo(-6.2, -4, -6.2, -0.4, -3.2, 0);
+    ctx.moveTo(3.6, -4);
+    ctx.bezierCurveTo(6.2, -4, 6.2, -0.4, 3.2, 0);
+    ctx.stroke();
+    ctx.fillRect(-0.7, 2.2, 1.4, 2.2); // stem
+    ctx.fillRect(-2.8, 4.2, 5.6, 1.3); // base
+    ctx.restore();
+  } else {
+    let px = r * 0.62;
+    ctx.font = font(800, px);
+    const text = logo.text ?? item.label.slice(0, 2);
+    while (px > 6 && ctx.measureText(text).width > r * 1.45) {
+      px -= 1;
+      ctx.font = font(800, px);
+    }
+    ctx.fillStyle = hovered ? '#ffffff' : 'rgba(227, 235, 255, 0.95)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    spacedText(ctx, text, cx, cy + px * 0.04, px * 0.04, 'center');
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.lineWidth = w * (hovered ? 0.03 : 0.024);
+  ctx.strokeStyle = hovered ? '#eef3ff' : LINE;
+  ctx.stroke();
+}
+
+// The intro at the top left: a short headline over one muted line.
+function drawTimelineIntro(ctx, w, h, unit) {
+  const headPx = 0.046 * unit;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  let y = 0;
+  EXPERIENCE_INTRO.heading.forEach((line, i) => {
+    ctx.font = font(i === 0 ? 800 : 300, headPx);
+    ctx.fillStyle = i === 0 ? '#ffffff' : 'rgba(236, 242, 255, 0.9)';
+    ctx.fillText(line, 0, y);
+    y += headPx * 1.12;
+  });
+  y += 0.016 * unit;
+  const px = 0.0185 * unit;
+  ctx.font = font(500, px);
+  ctx.fillStyle = PAGE.muted;
+  for (const line of wrapText(ctx, EXPERIENCE_INTRO.text, w)) {
+    ctx.fillText(line, 0, y);
+    y += px * 1.4;
+  }
+}
+
+// The chosen entry's card: kicker, title, place, bullets, then a button per linked project. Lays out
+// (and paints when `draw`) at `scale`; returns the height used and the project buttons' boxes (canvas px).
+function flowCard(ctx, entry, width, unit, scale, draw, textWidth = width) {
+  const s = unit * scale;
+  const pad = 0.026 * s;
+  const inner = textWidth - pad * 2;
+  const card = entry.card;
+  const boxes = [];
+  let y = pad;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  const kickerPx = 0.0128 * s;
+  ctx.font = font(700, kickerPx);
+  if (draw) {
+    ctx.fillStyle = PAGE.accent;
+    spacedText(ctx, card.kicker.toUpperCase(), pad, y, kickerPx * 0.16);
+  }
+  y += kickerPx * 1.3 + 0.01 * s;
+  const titlePx = 0.029 * s;
+  ctx.font = font(800, titlePx);
+  for (const line of wrapText(ctx, card.title, inner)) {
+    if (draw) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(line, pad, y);
+    }
+    y += titlePx * 1.12;
+  }
+  y += 0.004 * s;
+  const orgPx = 0.017 * s;
+  ctx.font = font(500, orgPx);
+  for (const line of wrapText(ctx, card.org, inner)) {
+    if (draw) {
+      ctx.fillStyle = PAGE.muted;
+      ctx.fillText(line, pad, y);
+    }
+    y += orgPx * 1.35;
+  }
+  const px = 0.0162 * s;
+  const lineHeight = px * 1.42;
+  const indent = 0.018 * s;
+  if (card.bullets?.length) y += 0.012 * s;
+  for (const bullet of card.bullets ?? []) {
+    const lines = wrapRich(ctx, bullet, inner - indent, px);
+    if (draw) {
+      ctx.fillStyle = PAGE.accent;
+      ctx.beginPath();
+      ctx.arc(pad + 0.003 * s, y + lineHeight / 2, 0.003 * s, 0, Math.PI * 2);
+      ctx.fill();
+      lines.forEach((line, i) => {
+        for (const item of line) {
+          ctx.font = font(item.weight, px);
+          ctx.fillStyle = PAGE.text;
+          ctx.fillText(item.word, pad + indent + item.x, y + i * lineHeight + (lineHeight - px) / 2);
+        }
+      });
+    }
+    y += lines.length * lineHeight + 0.006 * s;
+  }
+  const projects = (card.projects ?? []).filter(id => PROJECT_DETAILS[id]);
+  if (projects.length) {
+    y += 0.012 * s;
+    const labelPx = 0.0118 * s;
+    ctx.font = font(700, labelPx);
+    if (draw) {
+      ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+      spacedText(ctx, projects.length > 1 ? 'SEE THE PROJECTS' : 'SEE THE PROJECT', pad, y, labelPx * 0.16);
+    }
+    y += labelPx * 1.3 + 0.008 * s;
+    const pillPx = 0.0158 * s;
+    const pillHeight = 0.04 * s;
+    const padX = 0.016 * s;
+    const gap = 0.01 * s;
+    let x = pad;
+    for (const id of projects) {
+      const label = `${PROJECT_DETAILS[id].card.label}  ›`;
+      ctx.font = font(700, pillPx);
+      const pillWidth = ctx.measureText(label).width + padX * 2;
+      if (x > pad && x + pillWidth > width - pad) {
+        x = pad;
+        y += pillHeight + gap;
+      }
+      if (draw) {
+        roundedRect(ctx, x, y, pillWidth, pillHeight, pillHeight / 2);
+        ctx.fillStyle = 'rgba(120, 160, 255, 0.14)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, 0.0015 * s);
+        ctx.strokeStyle = 'rgba(143, 180, 255, 0.6)';
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + padX, y + pillHeight / 2 + pillPx * 0.04);
+        ctx.textBaseline = 'top';
+      }
+      boxes.push({ id, x, y, w: pillWidth, h: pillHeight, r: pillHeight / 2 });
+      x += pillWidth + gap;
+    }
+    y += pillHeight;
+  }
+  return { height: y + pad, boxes };
+}
+
+// The card's glass under its words, as tall as the words need.
+function drawCardGlass(ctx, width, height, unit) {
+  roundedRect(ctx, 2, 2, width - 4, height - 4, 0.018 * unit);
+  const body = ctx.createLinearGradient(0, 0, 0, height);
+  body.addColorStop(0, 'rgba(40, 52, 82, 0.92)');
+  body.addColorStop(1, 'rgba(14, 19, 33, 0.94)');
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(176, 208, 255, 0.42)';
+  ctx.stroke();
+}
+
+// One type size for every card: the largest at which the longest card fits its box.
+function cardScale(ctx, width, height, unit, photoWidth) {
+  let scale = 1;
+  for (const entry of EXPERIENCE) {
+    const textWidth = entry.photos?.length ? width - photoWidth : width;
+    while (scale > 0.6 && flowCard(ctx, entry, width, unit, scale, false, textWidth).height > height) scale -= 0.02;
+  }
+  return scale;
+}
+
+// A photo as a print: the picture on a paper border, its caption under it.
+function drawPrint(ctx, w, h, img, caption) {
+  ctx.fillStyle = '#f2efe8';
+  roundedRect(ctx, 0, 0, w, h, w * 0.012);
+  ctx.fill();
+  const border = w * 0.045;
+  const bottom = caption ? h * 0.15 : border;
+  const boxW = w - border * 2;
+  const boxH = h - border - bottom;
+  const aspect = img.naturalWidth / img.naturalHeight;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+  if (aspect > boxW / boxH) sw = sh * (boxW / boxH);
+  else sh = sw / (boxW / boxH);
+  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, border, border, boxW, boxH);
+  if (caption) {
+    let px = bottom * 0.42;
+    ctx.font = `italic 600 ${px}px ${FONT}`;
+    while (px > 8 && ctx.measureText(caption).width > boxW) {
+      px -= 1;
+      ctx.font = `italic 600 ${px}px ${FONT}`;
+    }
+    ctx.fillStyle = 'rgba(40, 44, 56, 0.85)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(caption, w / 2, h - bottom / 2 - border * 0.1);
+  }
+}
+
+// A material that only shows its texture behind the draw-in front (uv x on wide panels, uv y on a
+// phone), so the line draws itself with no repaint.
+function revealMaterial(map, uniforms) {
+  const material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uReveal = uniforms.reveal;
+    shader.uniforms.uAxis = uniforms.axis;
+    shader.fragmentShader = `uniform float uReveal;\nuniform float uAxis;\n${shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      float revealAt = uAxis < 0.5 ? vMapUv.x : 1.0 - vMapUv.y;
+      diffuseColor.a *= 1.0 - smoothstep(uReveal - 0.018, uReveal, revealAt);`,
+    )}`;
+  };
+  material.customProgramCacheKey = () => 'timeline-reveal';
+  return material;
+}
+
+function makePageTexture(boxWidth, boxHeight, draw, width = 2048) {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = Math.round((2048 * boxHeight) / boxWidth);
+  canvas.width = width;
+  canvas.height = Math.round((width * boxHeight) / boxWidth);
   const context = canvas.getContext('2d');
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
@@ -1183,6 +1614,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   for (const [id, list] of Object.entries(PROJECT_LISTS)) {
     CONTENT[id] = { title: list.title, subtitle: '', back: true, list: true, items: listCards(id) };
   }
+  // About & Experience: the timeline (experience-data.js). It opens with the same zoom as Projects.
+  CONTENT.about = { title: ZOOM_PANELS.about.title, subtitle: '', back: true, timeline: true, items: [] };
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
     CONTENT[id] = {
       title: detail.title,
@@ -1194,6 +1627,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       tags: detail.tags,
     };
   }
+  // The logos are small; have them ready so the first timeline shows them, not their fallbacks.
+  await Promise.all(EXPERIENCE.filter(entry => entry.logo?.image).map(entry => loadImage(entry.logo.image).promise));
   let items = [];
   let contentId = 'menu';
   let builtContent = '';
@@ -1210,6 +1645,19 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let pagePaint = null;
   const isProject = id => Boolean(CONTENT[id]?.pages);
   const isList = id => Boolean(CONTENT[id]?.list);
+  const isTimeline = id => Boolean(CONTENT[id]?.timeline);
+  // A project opened from the Experience timeline returns there; otherwise to its list.
+  let returnTo = null;
+  const backTarget = () => returnTo ?? CONTENT[contentId].parent;
+  // The timeline's state: which entry's card shows, and how far the line has drawn itself (-0.04 .. 1.16
+  // of its length, so the first label and the NOW label are fully hidden / shown at the ends).
+  const REVEAL_END = 1.16;
+  let entryId = EXPERIENCE_DEFAULT;
+  let reveal = REVEAL_END;
+  let cardFade = 1;
+  let dwellItem = null;
+  let dwell = 0;
+  let tl = null; // the timeline's meshes and painters while it is built
   const listPageCount = id => Math.max(1, Math.ceil(CONTENT[id].items.length / CARDS_PER_PAGE));
   // Prev / next and a page counter: a project's pages, or a list with more than one page of cards.
   const pageCount = () => {
@@ -1227,6 +1675,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Coming from the menu, a list starts on its first page; coming back from a project, it stays put.
     if (isList(id) && !isProject(contentId)) listPage = 0;
     if (isList(id)) listPage = Math.min(listPage, listPageCount(id) - 1);
+    // Opening the timeline from the menu draws it afresh on its newest entry; coming back from a
+    // project it stays as it was.
+    if (isTimeline(id) && !isProject(contentId)) {
+      entryId = EXPERIENCE_DEFAULT;
+      reveal = reducedMotion.matches ? REVEAL_END : -0.04;
+      cardFade = 1;
+    }
+    if (!isProject(id)) returnTo = null;
     contentId = id;
     builtContent = ''; // the panel meshes belong to the old items; rebuild on the next layout
     pageIndex = isList(id) ? listPage : 0;
@@ -1262,7 +1718,22 @@ export async function createVRScene({ view, image, menu, onLost }) {
         ...links,
         { id: 'prev', label: 'Previous page', kind: 'arrow' },
         { id: 'next', label: 'Next page', kind: 'arrow' },
-        { id: 'back', label: `‹  ${PROJECT_LISTS[content.parent].label}`, kind: 'back' },
+        { id: 'back', label: `‹  ${ZOOM_PANELS[backTarget()].label}`, kind: 'back' },
+      ];
+    } else if (content.timeline) {
+      // A button per logo (oldest first), a fixed set of project-button slots for the chosen card, Back.
+      const slots = Math.max(0, ...EXPERIENCE.map(entry => entry.card.projects?.length ?? 0));
+      defs = [
+        ...EXPERIENCE.map(entry => ({
+          id: `node-${entry.id}`,
+          label: `${entry.card.title.includes(entry.name) ? '' : `${entry.name}: `}${entry.card.title}, ${entry.years}`,
+          kind: 'node',
+          entry: entry.id,
+          t: entry.t,
+          logo: entry.logo,
+        })),
+        ...Array.from({ length: slots }, (_, slot) => ({ id: `goto-${slot}`, label: '', kind: 'goto', slot })),
+        { id: 'back', label: '‹  Back', kind: 'back' },
       ];
     } else if (content.list) {
       // One page of cards, then prev / next when there is more than one page.
@@ -1282,12 +1753,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
       button.type = 'button';
       button.dataset.id = def.id;
       button.textContent = def.kind === 'back'
-        ? (content.pages ? `Back to ${PROJECT_LISTS[content.parent].label.toLowerCase()}` : 'Back')
+        ? (content.pages ? `Back to ${ZOOM_PANELS[backTarget()].label.toLowerCase()}` : 'Back')
         : def.label;
-      return { ...def, page: Boolean(content.pages), button, hover: 0, press: 0, disabled: false };
+      return { ...def, page: Boolean(content.pages || content.timeline), button, hover: 0, press: 0, pop: 1, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
     syncPageState();
+    if (content.timeline) syncEntry();
   }
 
   // The arrows go dim at the first and last page; the hidden buttons say so too.
@@ -1449,7 +1921,237 @@ export async function createVRScene({ view, image, menu, onLost }) {
     mediaMesh = null;
     pageFrame = null;
     pagePaint = null;
+    tl = null;
     buttonRects.length = 0;
+  }
+
+  // ---- Experience timeline: building it, choosing an entry, its card and photos --------------------
+
+  // One button's two meshes (idle and lit), as buildPanel makes them.
+  function itemMesh(item, hovered, order, width, height) {
+    const textureWidth = item.kind === 'node' ? 256 : 320;
+    const mesh = new Mesh(
+      new PlaneGeometry(width, height),
+      new MeshBasicMaterial({
+        map: makeTexture(textureWidth, textureWidth * height / width, (ctx, w, h) => drawButton(ctx, w, h, item, hovered)),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    mesh.renderOrder = order;
+    panelGroup.add(mesh);
+    panelParts.push(mesh);
+    return mesh;
+  }
+
+  function dropMesh(mesh) {
+    if (!mesh) return;
+    mesh.parent?.remove(mesh);
+    const index = panelParts.indexOf(mesh);
+    if (index >= 0) panelParts.splice(index, 1);
+    mesh.geometry.dispose();
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+  }
+
+  // Panel-local position of a point given in panel units from the top left corner.
+  const fromCorner = (x, y) => ({ x: -layout.width / 2 + x, y: layout.height / 2 - y });
+
+  function buildTimeline() {
+    const geo = timelineGeometry(layout);
+    const uniforms = { reveal: { value: 0 }, axis: { value: geo.axis === 'x' ? 0 : 1 } };
+    tl = { geo, uniforms, prints: [], photoClock: 0, cardOffset: 0 };
+    const plane = (texture, w, h, order, z, material) => {
+      const mesh = new Mesh(new PlaneGeometry(w, h), material ?? new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0 }));
+      mesh.renderOrder = order;
+      mesh.position.z = z;
+      panelGroup.add(mesh);
+      panelParts.push(mesh);
+      return mesh;
+    };
+    // The line and its labels, then the chosen entry's glow over it: both drawn on by the reveal.
+    const lines = makePageTexture(layout.width, layout.height, (ctx, w, h, unit) => drawTimelineLines(ctx, geo, unit));
+    tl.lines = plane(null, layout.width, layout.height, 1.2, 0.004, revealMaterial(lines.texture, uniforms));
+    const highlight = makePageTexture(layout.width, layout.height, (ctx, w, h, unit) => drawTimelineHighlight(ctx, geo, unit, entryById(entryId)), 1024);
+    tl.highlight = plane(null, layout.width, layout.height, 1.25, 0.005, revealMaterial(highlight.texture, uniforms));
+    tl.paintHighlight = highlight.paint;
+
+    // NOW: a ring that keeps pulsing out of the end of the line.
+    const nowPoint = timelinePoint(geo, 1, 0);
+    const now = fromCorner(nowPoint.x, nowPoint.y);
+    tl.pulse = plane(makeTexture(128, 128, (ctx, w) => {
+      ctx.beginPath();
+      ctx.arc(w / 2, w / 2, w * 0.4, 0, Math.PI * 2);
+      ctx.lineWidth = w * 0.06;
+      ctx.strokeStyle = 'rgba(190, 212, 255, 1)';
+      ctx.stroke();
+    }), 0.05, 0.05, 1.22, 0.0045);
+    tl.pulse.position.x = now.x;
+    tl.pulse.position.y = now.y;
+
+    if (geo.intro) {
+      const introHeight = 0.24;
+      const texture = makeTexture(1024, (1024 * introHeight) / geo.intro.w, (ctx, w, h) => drawTimelineIntro(ctx, w, h, w / geo.intro.w));
+      tl.intro = plane(texture, geo.intro.w, introHeight, 1.3, 0.006);
+      const at = fromCorner(geo.intro.x + geo.intro.w / 2, geo.intro.y + introHeight / 2);
+      tl.intro.position.x = at.x;
+      tl.intro.position.y = at.y;
+    }
+
+    // The card: one canvas, repainted when the chosen entry changes.
+    const card = geo.card;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = Math.round((1024 * card.h) / card.w);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 8;
+    tl.cardCanvas = canvas;
+    tl.cardUnit = canvas.width / card.w;
+    tl.cardTexture = texture;
+    tl.card = plane(texture, card.w, card.h, 1.5, 0.007);
+    const at = fromCorner(card.x + card.w / 2, card.y + card.h / 2);
+    tl.card.position.x = at.x;
+    tl.cardBaseY = at.y;
+    tl.card.position.y = at.y;
+    const ctx = canvas.getContext('2d');
+    const photoWidth = geo.axis === 'y' ? (card.x + card.w - geo.photos.x) * tl.cardUnit : 0;
+    tl.cardScale = cardScale(ctx, canvas.width, canvas.height, tl.cardUnit, photoWidth);
+    paintCard();
+    buildPrints();
+  }
+
+  function paintCard() {
+    const entry = entryById(entryId);
+    const { cardCanvas: canvas, cardUnit: unit, geo } = tl;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const sidePhotos = geo.axis === 'y' && entry.photos?.length;
+    const textWidth = sidePhotos ? (geo.photos.x - geo.card.x) * unit : canvas.width;
+    const { height } = flowCard(ctx, entry, canvas.width, unit, tl.cardScale, false, textWidth);
+    const glassHeight = sidePhotos ? Math.max(height, (geo.photos.y - geo.card.y + geo.photos.h + 0.02) * unit) : height;
+    drawCardGlass(ctx, canvas.width, Math.min(canvas.height, glassHeight), unit);
+    tl.cardBoxes = flowCard(ctx, entry, canvas.width, unit, tl.cardScale, true, textWidth).boxes;
+    tl.cardTexture.needsUpdate = true;
+  }
+
+  // The card's project buttons: transparent buttons over the pills painted on the card.
+  function placeGotoItems() {
+    const { geo, cardUnit: unit } = tl;
+    const left = -layout.width / 2 + geo.card.x;
+    const top = layout.height / 2 - geo.card.y;
+    for (const item of items) {
+      if (item.kind !== 'goto') continue;
+      dropMesh(item.idle);
+      dropMesh(item.glow);
+      const box = tl.cardBoxes.find(candidate => candidate.id === item.target);
+      const w = box ? box.w / unit : 0.01;
+      const h = box ? box.h / unit : 0.01;
+      item.radius = box ? box.r / box.w : 0.04;
+      item.flat = true;
+      item.idle = itemMesh(item, false, 2, w, h);
+      item.glow = itemMesh(item, true, 3, w, h);
+      if (!box) {
+        item.base = new Vector3(0, 0, -1);
+        item.rect = { x: 99, y: 99, w: 0, h: 0 };
+        continue;
+      }
+      const x = left + (box.x + box.w / 2) / unit;
+      const y = top - (box.y + box.h / 2) / unit;
+      item.base = new Vector3(x, y, 0.011);
+      item.rect = { x, y, w, h };
+    }
+  }
+
+  // The chosen entry's photos as prints, fanned out beside the card (inside it on a phone).
+  function buildPrints() {
+    for (const mesh of tl.prints) dropMesh(mesh);
+    tl.prints = [];
+    tl.photoClock = 0;
+    const entry = entryById(entryId);
+    const photos = (entry.photos ?? []).slice(0, 3);
+    if (!photos.length) return;
+    const owner = tl;
+    const loads = photos.map(photo => loadImage(photo.src));
+    const pending = loads.filter(load => !load.ready);
+    if (pending.length) {
+      // Rebuild once the missing ones arrive; one that fails stays out (no retry loop).
+      Promise.all(pending.map(load => load.promise)).then(results => {
+        if (results.some(result => result.ready) && tl === owner && entryById(entryId) === entry) buildPrints();
+      });
+      if (pending.length === loads.length) return;
+    }
+    const rect = tl.geo.photos;
+    const ready = photos.map((photo, i) => ({ photo, load: loads[i] })).filter(({ load }) => load.ready);
+    const height = rect.h * (ready.length > 1 ? 0.9 : 0.96);
+    const tilts = [-0.06, 0.045, -0.025];
+    ready.forEach(({ photo, load }, i) => {
+      const aspect = MathUtils.clamp(load.img.naturalWidth / load.img.naturalHeight, 0.75, 1.5);
+      const width = Math.min(rect.w * 0.9, height * aspect * 0.92);
+      const texture = makeTexture(640, (640 * height) / width, (ctx, w, h) => drawPrint(ctx, w, h, load.img, photo.caption));
+      const mesh = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0 }));
+      const n = ready.length;
+      const cx = n === 1 ? rect.x + rect.w / 2 : rect.x + width / 2 + (i * (rect.w - width)) / (n - 1);
+      const at = fromCorner(cx, rect.y + rect.h / 2);
+      mesh.position.set(at.x, at.y, 0.0075 + i * 0.0006);
+      mesh.rotation.z = reducedMotion.matches ? 0 : tilts[i % tilts.length];
+      mesh.userData.baseY = at.y;
+      mesh.renderOrder = 1.55 + i * 0.01;
+      panelGroup.add(mesh);
+      panelParts.push(mesh);
+      tl.prints.push(mesh);
+    });
+  }
+
+  // Keep everything that depends on the chosen entry in step: the card's project buttons (and their
+  // hidden twins), the words screen readers hear, and, when the panel is built, its card, glow and photos.
+  function syncEntry() {
+    const entry = entryById(entryId);
+    const projects = (entry.card.projects ?? []).filter(id => PROJECT_DETAILS[id]);
+    for (const item of items) {
+      if (item.kind !== 'goto') continue;
+      item.target = projects[item.slot] ?? null;
+      item.disabled = !item.target;
+      item.button.hidden = !item.target;
+      item.button.textContent = item.target ? `Open the ${PROJECT_DETAILS[item.target].card.label} project` : '';
+    }
+    // Tab from the chosen logo reaches its project buttons next (focusing a logo chooses it, so they
+    // must not sit after the later logos).
+    const node = items.find(item => item.entry === entryId);
+    if (node?.button.isConnected) node.button.after(...items.filter(item => item.kind === 'goto').map(item => item.button));
+    for (const id of projects) {
+      const image = PROJECT_DETAILS[id].pages[0]?.image;
+      if (image) loadImage(image);
+    }
+    const { card } = entry;
+    pageStatus.textContent = [
+      `${entry.name}.`, `${card.kicker}.`, `${card.title}, ${card.org}.`,
+      ...(card.bullets ?? []).map(bullet => `${bulletText(bullet)}.`),
+      projects.length ? `Projects: ${projects.map(id => PROJECT_DETAILS[id].card.label).join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
+    if (!pageStatus.isConnected) menu.append(pageStatus);
+    if (tl && builtContent === contentId) {
+      paintCard();
+      tl.paintHighlight();
+      placeGotoItems();
+      buildPrints();
+    }
+  }
+
+  function selectEntry(id) {
+    if (id === entryId || !entryById(id)) return;
+    entryId = id;
+    cardFade = reducedMotion.matches ? 1 : 0;
+    syncEntry();
+  }
+
+  // Left / Right step through the entries in time order.
+  function stepEntry(step) {
+    const index = ENTRY_INDEX.get(entryId) + step;
+    if (index < 0 || index >= EXPERIENCE.length) return;
+    selectEntry(EXPERIENCE[index].id);
+    const node = items.find(item => item.entry === entryId);
+    if (node && menu.contains(document.activeElement)) node.button.focus({ preventScroll: true });
   }
 
   function buildPanel(name) {
@@ -1477,6 +2179,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelParts.push(background);
 
     const pad = 0.06;
+    if (content.timeline) buildTimeline();
     if (content.pages) {
       // The page texture covers the whole panel; the panel itself draws the title and header line.
       const boxWidth = layout.width;
@@ -1537,6 +2240,21 @@ export async function createVRScene({ view, image, menu, onLost }) {
         panelParts.push(mesh);
         return mesh;
       };
+      if (item.kind === 'node') {
+        // A logo on the timeline; the button is a little bigger than the badge so its glow fits.
+        const { geo } = tl;
+        const entry = entryById(item.entry);
+        const p = timelinePoint(geo, entry.t, entry.lane);
+        const { x, y } = fromCorner(p.x, p.y);
+        const size = geo.node * 3;
+        item.idle = make(false, 2, size, size);
+        item.glow = make(true, 3, size, size);
+        item.base = new Vector3(x, y, 0.012);
+        item.rect = { x, y, w: geo.node * 2, h: geo.node * 2 };
+        buttonRects.push(item.rect);
+        return;
+      }
+      if (item.kind === 'goto') return; // placed over the card's pills (placeGotoItems)
       if (item.kind === 'arrow') {
         // Previous / next flank the page counter at the bottom centre (the controller covers the corners).
         // A wide project page has them at the bottom left, beside "1 / 3" and the next page's heading.
@@ -1546,8 +2264,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
           ? -layout.width / 2 + 0.06 + size / 2 + (item.id === 'next' ? size + 0.012 : 0)
           : (item.id === 'next' ? 1 : -1) * 0.21;
         const y = pagerLeft ? layout.height / 2 - PAGER_Y : -layout.height / 2 + PAGE_BOTTOM + PAGE_FOOTER / 2;
-        item.idle = make(false, 2, size, size);
-        item.glow = make(true, 3, size, size);
+        item.idle = make(false, 2, size * ARROW_MARGIN, size * ARROW_MARGIN);
+        item.glow = make(true, 3, size * ARROW_MARGIN, size * ARROW_MARGIN);
         item.base = new Vector3(x, y, 0.012);
         item.rect = { x, y, w: size, h: size };
         buttonRects.push(item.rect);
@@ -1603,6 +2321,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       item.rect = { x, y, w: buttonWidth, h: buttonHeight };
       buttonRects.push(item.rect);
     });
+    if (tl) placeGotoItems();
   }
 
   // -- Controller
@@ -1734,7 +2453,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const lensWidth = (zoomed ? rects[1].rx / zoom.grow : rects[1].rx) * 2;
     // Projects content is laid out for the whole screen; the menu for the lens.
     const widePanel = contentId !== 'menu' ? screenAspect > 1.05 : lensWidth >= 280;
-    const wanted = `${isProject(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
+    const wanted = `${isProject(contentId) || isTimeline(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
     if (wanted !== layoutName || builtContent !== contentId) buildPanel(wanted);
 
     // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to fill about
@@ -1746,7 +2465,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
     // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
     // On a phone, a project's pages are text; a smaller controller leaves more of them readable.
-    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) ? 0.42 : 0.6;
+    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) || isTimeline(contentId) ? 0.42 : 0.6;
     handScale = 1 + (screenHand * fit - 1) * blend;
     model.scale.setScalar(tune.scale * handScale);
     const nudge = (0.03 * fit * blend);
@@ -1803,7 +2522,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   function itemAt(x, y) {
     const pad = 0.014;
-    return items.find(({ rect, disabled }) => !disabled && Math.abs(x - rect.x) <= rect.w / 2 + pad && Math.abs(y - rect.y) <= rect.h / 2 + pad) ?? null;
+    return items.find(({ rect, disabled, pop }) => !disabled && pop > 0.3 && Math.abs(x - rect.x) <= rect.w / 2 + pad && Math.abs(y - rect.y) <= rect.h / 2 + pad) ?? null;
   }
 
   // Swap the panel between the Projects list and one project's pages. The glass stays; the words fade in.
@@ -1816,7 +2535,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Build the new items' rectangles first: focusing a button aims the ray at its rectangle.
     if (running) layoutScene();
     if (aimMode === 'keyboard') {
-      ((isProject(contentId) && items.find(item => item.id === 'next')) || items[0])?.button.focus({ preventScroll: true });
+      ((isProject(contentId) && items.find(item => item.id === 'next'))
+        || (isTimeline(contentId) && items.find(item => item.entry === entryId))
+        || items[0])?.button.focus({ preventScroll: true });
     }
   }
 
@@ -1845,12 +2566,23 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   function select(item) {
     if (stopping || !running || item.disabled) return;
+    if (isTimeline(contentId) && item.kind === 'node') {
+      selectEntry(item.entry);
+      return;
+    }
+    if (isTimeline(contentId) && item.kind === 'goto') {
+      if (!item.target) return;
+      returnTo = contentId; // set first: the project's Back pill names the timeline
+      openContent(item.target);
+      return;
+    }
     if (isProject(contentId)) {
-      // Inside a project the arrows turn pages and Back returns to the list; none of it leaves the headset.
+      // Inside a project the arrows turn pages and Back returns to the list (or the timeline) it came
+      // from; none of it leaves the headset.
       if (item.kind === 'link') window.open(item.url, '_blank', 'noopener');
       else if (item.id === 'next') turnPage(1);
       else if (item.id === 'prev') turnPage(-1);
-      else if (item.id === 'back') openContent(CONTENT[contentId].parent);
+      else if (item.id === 'back') openContent(backTarget());
       return;
     }
     if (item.kind === 'arrow') {
@@ -1990,6 +2722,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     aimMode = 'keyboard';
     rayTarget = 1;
     aimAtItem(item);
+    if (item.kind === 'node') selectEntry(item.entry);
   };
   const onFocusOut = event => {
     if (focusedItem?.button === event.target) focusedItem = null;
@@ -2008,6 +2741,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const onMenuKey = event => {
     const index = items.findIndex(entry => entry.button === event.target);
     if (index < 0) return;
+    if (isTimeline(contentId) && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      event.preventDefault();
+      stepEntry(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (isTimeline(contentId) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      const current = items[index];
+      const gotos = items.filter(item => item.kind === 'goto' && !item.disabled);
+      if (event.key === 'ArrowUp' && current.kind === 'node') return; // leaves, like the grid's top row
+      event.preventDefault();
+      if (event.key === 'ArrowDown' && current.kind === 'node') gotos[0]?.button.focus({ preventScroll: true });
+      else if (event.key === 'ArrowUp') items.find(item => item.entry === entryId)?.button.focus({ preventScroll: true });
+      return;
+    }
     if (isProject(contentId) && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       // Inside a project, Left and Right turn pages (the buttons are only a few, reached with Tab).
       event.preventDefault();
@@ -2023,8 +2770,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
   };
 
   const onPageKey = event => {
-    if (!isPaged() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (menu.contains(event.target)) return; // the hidden buttons handle their own arrow keys
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Node && menu.contains(event.target)) return; // the hidden buttons handle their own arrow keys
+    if (isTimeline(contentId) && running && !stopping && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      event.preventDefault();
+      stepEntry(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (!isPaged()) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       turnPage(1);
@@ -2091,6 +2844,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
     hand.position.set(handBase.x + 0.35 * slide, handBase.y - 0.32 * slide + Math.sin(time * 1.3) * 0.004 * sway, handBase.z + 0.1 * slide);
     updateTip();
     updateHover();
+    if (tl && aimMode === 'mouse' && hovered?.kind === 'node') {
+      if (dwellItem !== hovered) {
+        dwellItem = hovered;
+        dwell = 0;
+      }
+      dwell += dt;
+      if (dwell > 0.14) selectEntry(hovered.entry);
+    } else {
+      dwellItem = null;
+    }
 
     const half = TAN_HALF_FOV * PANEL_DISTANCE;
     aimPoint.set(aim.u * half * viewAspect, aim.v * half, -PANEL_DISTANCE);
@@ -2108,6 +2871,40 @@ export async function createVRScene({ view, image, menu, onLost }) {
       trigger.value.quaternion.slerpQuaternions(trigger.minRotation, trigger.maxRotation, pressValue);
     }
 
+    // The timeline: the line draws itself on (a shader uniform), logos pop in as it reaches them, the
+    // intro and card fade in behind it; a new card slides up into place; photos drop in one by one.
+    let cardShow = 1;
+    if (tl) {
+      if (reveal < REVEAL_END && presence > 0.5) reveal = reducedMotion.matches ? REVEAL_END : Math.min(REVEAL_END, reveal + dt / 1.9);
+      const along = tl.geo.start + reveal * tl.geo.length;
+      tl.uniforms.reveal.value = tl.geo.axis === 'x' ? along / layout.width : along / layout.height;
+      tl.lines.material.opacity = presence;
+      tl.highlight.material.opacity = presence;
+      cardFade = reducedMotion.matches ? 1 : Math.min(1, cardFade + dt / 0.36);
+      const appear = MathUtils.clamp((reveal - 0.3) / 0.3, 0, 1);
+      const eased = 1 - (1 - cardFade) ** 3;
+      cardShow = appear * eased;
+      tl.cardOffset = -0.022 * (1 - eased);
+      tl.card.material.opacity = presence * cardShow;
+      tl.card.position.y = tl.cardBaseY + tl.cardOffset;
+      tl.photoClock += dt;
+      tl.prints.forEach((mesh, i) => {
+        const k = reducedMotion.matches ? 1 : MathUtils.clamp((tl.photoClock - 0.08 - i * 0.09) / 0.4, 0, 1);
+        const drop = 1 - (1 - k) ** 3;
+        mesh.material.opacity = presence * appear * drop;
+        mesh.position.y = mesh.userData.baseY + 0.03 * (1 - drop);
+      });
+      if (tl.intro) {
+        const photosShown = tl.prints.length ? Math.max(...tl.prints.map(mesh => mesh.material.opacity)) / Math.max(presence, 0.001) : 0;
+        tl.intro.material.opacity = presence * MathUtils.clamp((reveal + 0.04) / 0.25, 0, 1) * (1 - photosShown);
+      }
+      const done = reveal >= 1;
+      const phase = (time % 2.2) / 2.2;
+      tl.pulse.visible = done && !reducedMotion.matches;
+      tl.pulse.scale.setScalar(0.45 + phase * 1.1);
+      tl.pulse.material.opacity = presence * (1 - phase) * 0.75;
+    }
+
     // Panel + buttons
     panelGroup.rotation.y = -aim.u * 0.035;
     panelGroup.rotation.x = aim.v * 0.025;
@@ -2119,13 +2916,24 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const pressed = hovered === item ? pressValue : 0;
       // A link lights up in place over its painted button; lifting or scaling it would show two boxes.
       const lift = item.flat ? 0 : item.hover * 0.045 - pressed * 0.025;
-      const scale = item.flat ? 1 : 1 + item.hover * 0.045 - pressed * 0.05;
-      for (const mesh of [item.idle, item.glow]) {
-        mesh.position.set(item.base.x, item.base.y, item.base.z + lift);
-        mesh.scale.setScalar(scale);
+      let scale = item.flat ? 1 : 1 + item.hover * 0.045 - pressed * 0.05;
+      let shown = itemFade;
+      if (item.kind === 'node') {
+        // Each logo pops in (a small overshoot) as the line reaches it.
+        const k = reducedMotion.matches ? 1 : MathUtils.clamp((reveal - item.t + 0.01) / 0.07, 0, 1);
+        const c = 1.9;
+        item.pop = k <= 0 ? 0 : 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2;
+        scale *= item.pop;
+        shown *= Math.min(1, k * 2.5);
       }
-      item.idle.material.opacity = presence * itemFade;
-      item.glow.material.opacity = presence * itemFade * item.hover;
+      const offset = item.kind === 'goto' && tl ? tl.cardOffset : 0;
+      if (item.kind === 'goto') shown *= cardShow;
+      for (const mesh of [item.idle, item.glow]) {
+        mesh.position.set(item.base.x, item.base.y + offset, item.base.z + lift);
+        mesh.scale.setScalar(Math.max(0.001, scale));
+      }
+      item.idle.material.opacity = presence * shown;
+      item.glow.material.opacity = presence * shown * item.hover;
     }
     panelParts[0].material.opacity = presence;
     if (pageMesh) {
@@ -2180,6 +2988,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function fail() {
     const wasRunning = running;
     finishStop();
+    // The flat fallback shows the hidden buttons as they are, so put the main menu's back first (the
+    // panel may have been showing a list, a project or the timeline).
+    try {
+      applyContent('menu');
+    } catch {
+      // the menu buttons stay as they were
+    }
     if (wasRunning) onLost?.();
   }
 
@@ -2308,8 +3123,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Swap what the panel says (e.g. 'menu' <-> 'projects') while it keeps running.
     setContent(id) {
       if (id === contentId || !CONTENT[id]) return;
-      // The zoom keeps asking for its list; that must not pull a visitor out of a project's pages.
-      if (isList(id) && isProject(contentId)) return;
+      // The zoom keeps asking for its list (or the timeline); that must not pull a visitor out of a
+      // project's pages.
+      if ((isList(id) || isTimeline(id)) && isProject(contentId)) return;
       applyContent(id);
       hovered = null;
       focusedItem = null;
@@ -2317,11 +3133,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       if (running) layoutScene();
     },
-    // Escape, scroll up (on a project's first page) and a downward flick call this first: inside a project it goes back to the list it
-    // came from and returns true; anywhere else it does nothing and returns false.
+    // Escape, scroll up (on a project's first page) and a downward flick call this first: inside a project it goes back to the list
+    // (or the timeline) it came from and returns true; anywhere else it does nothing and returns false.
     stepBack() {
       if (!running || stopping || !isProject(contentId)) return false;
-      openContent(CONTENT[contentId].parent);
+      openContent(backTarget());
       return true;
     },
     // A scroll inside a project or the Projects list turns its pages (down = next, up = previous).

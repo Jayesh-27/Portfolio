@@ -29,6 +29,7 @@
 // Collaborators are never named or credited anywhere in the portfolio (the owner's request, 2026-12-01).
 // - MR Portal: only the owner's demo videos ("MR Portal", "Custom Grabbing Mechanic", "3D Printed Gun
 //   Controlling in game Gun"). No repo of his holds this build, so no technique claims and no link.
+//   He made it at Youth Buzz (he said so on 2026-12-02), as he did Motion Copy and Hole in the Wall.
 // - Pirate Game: README and source of github.com/Jayesh-27/PirateGame. The ocean is a third-party asset
 //   (Crest), so it is not claimed.
 // - Virtual Pet: github.com/Jayesh-27/Virtual-Pets, all four branches (master = backup-full-2026-12-01 is

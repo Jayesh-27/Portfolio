@@ -1,7 +1,7 @@
 import { lensAlignment } from './lens-geometry.js';
 import { createMenuFallback } from './vr-menu-fallback.js';
 import { createProjectPage } from './project-page.js';
-import { isProjectList, PROJECT_LISTS } from './project-lists.js';
+import { isZoomPanel, ZOOM_PANELS } from './project-lists.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -151,7 +151,7 @@ export function setupHeadsetView(introFinished) {
   const menu = document.querySelector('.vr-menu');
   const flatMenu = createMenuFallback({ view, image, menu });
   // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
-  // project list.
+  // project list or the Experience timeline.
   let activeList = 'projects';
   const project = createProjectPage({
     view,
@@ -231,7 +231,7 @@ export function setupHeadsetView(introFinished) {
     vr = null;
     vrSettled = true;
     if (scene === 'headset') showMenu();
-    else if (scene === 'projects') project.setHint(true, PROJECT_LISTS[activeList].label);
+    else if (scene === 'projects') project.setHint(true, ZOOM_PANELS[activeList].label);
   }
 
   async function hideMenu() {
@@ -240,7 +240,7 @@ export function setupHeadsetView(introFinished) {
     menu.hidden = true;
   }
 
-  // Top Projects / Projects: the camera zooms into the right lens. The 3D menu (panel and controller)
+  // Projects and Experience: the camera zooms into the right lens. The 3D menu (panel and controller)
   // stays and zooms with it; only its words change. Without the 3D menu, the flat one hides and a hint
   // shows instead.
   async function openProject(listId) {
@@ -251,7 +251,7 @@ export function setupHeadsetView(introFinished) {
     if (reducedMotion.matches) project.show();
     else await project.play(false);
     scene = 'projects';
-    project.setHint(!vr, PROJECT_LISTS[activeList].label);
+    project.setHint(!vr, ZOOM_PANELS[activeList].label);
   }
 
   async function closeProject() {
@@ -266,13 +266,13 @@ export function setupHeadsetView(introFinished) {
   }
 
   document.addEventListener('portfolio:menu-select', event => {
-    if (isProjectList(event.detail?.id)) openProject(event.detail.id);
+    if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
     else if (event.detail?.id === 'back') closeProject();
   });
 
   async function exit() {
     if (scene === 'projects') {
-      // Inside a project's pages, "back" goes to the Projects list first.
+      // Inside a project's pages, "back" goes to the list (or the Experience timeline) it came from first.
       if (vr?.stepBack?.()) return;
       return closeProject();
     }
