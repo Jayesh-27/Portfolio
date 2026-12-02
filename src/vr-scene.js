@@ -33,6 +33,7 @@ import { PROJECT_DETAILS, PROJECT_ORDER } from './project-data.js';
 import { PROJECT_LISTS, ZOOM_PANELS } from './project-lists.js';
 import { EXPERIENCE, EXPERIENCE_DEFAULT, EXPERIENCE_INTRO } from './experience-data.js';
 import { RESUME_SHEET } from './resume-data.js';
+import { PROJECT_KINDS, SKILLS } from './skills-data.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -57,6 +58,8 @@ const LAYOUTS = {
   wide: { width: 1.16, height: 0.68, columns: 3, rows: 2, header: 0.16 },
   tall: { width: 0.92, height: 1.12, columns: 2, rows: 3, header: 0.15 },
   'detail-wide': { width: 1.5, height: 0.86, columns: 3, rows: 1, header: 0.16 },
+  // Skills on a wide screen: narrower, since its project cards need less room than a page.
+  'skills-wide': { width: 1.39, height: 0.86, columns: 3, rows: 1, header: 0.16 },
   'detail-tall': { width: 0.92, height: 1.34, columns: 3, rows: 1, header: 0.15 },
 };
 const ARROW_SIZE = 0.092;
@@ -128,8 +131,8 @@ function drawPanel(ctx, w, h, layout, content) {
   const pad = (0.06 / layout.width) * w;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.textBaseline = 'middle';
-  if (content.pages || content.timeline) {
-    // A project's (and the timeline's) title is smaller and more tracked than a menu's or list's.
+  if (content.pages || content.timeline || content.skills) {
+    // A project's (and the timeline's and Skills') title is smaller and more tracked than a menu's or list's.
     const px = (layout.height > 1 ? 0.04 : 0.034) * (w / layout.width);
     ctx.font = `800 ${px}px ${FONT}`;
     spacedText(ctx, content.title, pad, headerHeight * 0.55, px * 0.2);
@@ -555,7 +558,7 @@ function drawButton(ctx, w, h, item, hovered) {
     drawNode(ctx, w, h, item, hovered);
     return;
   }
-  if (kind === 'link' || kind === 'goto') {
+  if (kind === 'link' || kind === 'goto' || kind === 'skill' || kind === 'work') {
     // The button itself is painted on the page; this only lights it up, exactly over its outline
     // (same corners, no lift or scale, so the two never show as offset boxes).
     if (!hovered) return;
@@ -1534,6 +1537,333 @@ function drawPrint(ctx, w, h, img, caption) {
 
 // A material that only shows its texture behind the draw-in front (uv x on wide panels, uv y on a
 // phone), so the line draws itself with no repaint.
+// ---- Skills (skills-data.js) ------------------------------------------------------------------------
+//
+// Two framed boxes: MY SKILLS on the left (a row per skill with its project count) and MY PROJECTS on the
+// right (a card per project with its picture, name and a short line on what it is), joined by threads.
+// Everything is in panel units from the panel's top left corner. The layers, back to front: boxes and
+// rows, faint threads, lit threads, the project cards (opaque, so threads run behind them, never over),
+// then the selection overlay (dims what is unrelated, outlines what is lit), then the summary chip.
+const SKILL_LAYOUT = {
+  wide: {
+    // Two columns of projects (the owner's request); the chip sits in the middle, under the threads.
+    skills: { x: 0.05, y: 0.178, w: 0.38, h: 0.632 },
+    projects: { x: 0.84, y: 0.178, w: 0.5, h: 0.632 },
+    columns: 2,
+    chip: { x: 0.455, y: 0.694, w: 0.36, h: 0.116 },
+    type: { head: 0.0155, sub: 0.0128, label: 0.0102, name: 0.019, count: 0.0135, card: 0.0165, kind: 0.0122, kicker: 0.0118, line: 0.0142 },
+  },
+  tall: {
+    // Mirrored on a phone: the projects run down the left, the skills end above the controller on the right.
+    skills: { x: 0.56, y: 0.29, w: 0.32, h: 0.69 },
+    projects: { x: 0.04, y: 0.29, w: 0.4, h: 0.98 },
+    columns: 1,
+    mirror: true,
+    chip: { x: 0.04, y: 0.172, w: 0.84, h: 0.098 },
+    type: { head: 0.024, sub: 0.0175, label: 0.0155, name: 0.025, count: 0.017, card: 0.0235, kind: 0, kicker: 0.021, line: 0.0235 },
+  },
+};
+const SKILL_INDEX = new Map(SKILLS.map((skill, index) => [skill.id, index]));
+const skillById = id => SKILLS[SKILL_INDEX.get(id)];
+const skillsOf = projectId => SKILLS.filter(skill => skill.projects.includes(projectId));
+const projectLabel = id => PROJECT_DETAILS[id].card.label;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const listWords = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+const SKILL_BOX = 'rgba(12, 18, 32, 0.5)';
+const SKILL_VEIL = 'rgba(19, 25, 42, 0.72)'; // over a skill row that is not lit (matches the box behind it)
+const CARD_FILL = '#141c30';
+const CARD_VEIL = 'rgba(20, 28, 48, 0.72)'; // over a project card that is not lit
+
+function skillsGeometry(layout) {
+  const base = SKILL_LAYOUT[layout.width > 1 ? 'wide' : 'tall'];
+  const { skills: box, projects: list, columns } = base;
+  const inset = 0.022;
+  // The skills box: the column labels, a rule, then one row per skill.
+  const rowTop = box.y + 0.062;
+  const rowStep = (box.y + box.h - 0.016 - rowTop) / SKILLS.length;
+  const rows = SKILLS.map((skill, i) => ({ skill, x: box.x + inset * 0.55, y: rowTop + i * rowStep, w: box.w - inset * 1.1, h: rowStep }));
+  // The projects box: heading and a line under it, then the cards (PROJECT_ORDER, left to right).
+  const gap = 0.012;
+  const cardTop = list.y + 0.078;
+  const perColumn = Math.ceil(PROJECT_ORDER.length / columns);
+  const cardStep = (list.y + list.h - inset * 0.8 - cardTop) / perColumn;
+  const cardW = (list.w - inset * 2 - gap * (columns - 1)) / columns;
+  const cards = PROJECT_ORDER.map((id, i) => ({
+    id,
+    x: list.x + inset + (i % columns) * (cardW + gap),
+    y: cardTop + Math.floor(i / columns) * cardStep,
+    w: cardW,
+    h: cardStep - gap * 0.55,
+  }));
+  // Threads leave the skills box on the side facing the projects and end on the facing edge of a card.
+  const mirror = Boolean(base.mirror);
+  const port = mirror ? box.x : box.x + box.w;
+  const reach = mirror ? port - (list.x + list.w) : list.x - port;
+  const anchor = card => (mirror ? card.x + card.w : card.x);
+  return { ...base, mirror, inset, rows, cards, cardStep, port, reach, anchor };
+}
+
+// Draws text at `px`, shrunk until it fits `maxWidth`.
+function fitText(ctx, text, x, y, px, weight, maxWidth, align = 'left', spacing = 0) {
+  let size = px;
+  ctx.font = font(weight, size);
+  while (size > px * 0.6 && ctx.measureText(text).width + spacing * text.length > maxWidth) {
+    size *= 0.95;
+    ctx.font = font(weight, size);
+  }
+  if (spacing) spacedText(ctx, text, x, y, spacing * (size / px), align);
+  else {
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+  }
+}
+
+// The boxes, their headings, the skill rows and the words between the boxes.
+function drawSkillsBack(ctx, geo, unit) {
+  const { type } = geo;
+  const u = v => v * unit;
+  ctx.textBaseline = 'middle';
+  for (const box of [geo.skills, geo.projects]) {
+    roundedRect(ctx, u(box.x), u(box.y), u(box.w), u(box.h), u(0.02));
+    ctx.fillStyle = SKILL_BOX;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, u(0.0012));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.stroke();
+  }
+  const heading = (box, title, line) => {
+    const x = u(box.x + geo.inset);
+    const width = u(box.w - geo.inset * 2);
+    ctx.fillStyle = PAGE.accent;
+    fitText(ctx, title, x, u(box.y + 0.032), u(type.head), 800, width, 'left', u(type.head) * 0.16);
+    ctx.fillStyle = 'rgba(205, 214, 232, 0.66)';
+    fitText(ctx, line, x, u(box.y + 0.058), u(type.sub), 500, width);
+  };
+  heading(geo.projects, 'MY PROJECTS', `${PROJECT_ORDER.length} projects · click one to open it`);
+  // Column labels over the rows: what the left column is, and what the number on the right means.
+  const left = u(geo.skills.x + geo.inset);
+  const right = u(geo.skills.x + geo.skills.w - geo.inset);
+  ctx.fillStyle = 'rgba(236, 242, 255, 0.45)';
+  ctx.font = font(700, u(type.label));
+  spacedText(ctx, 'SKILL', left, u(geo.skills.y + 0.03), u(type.label) * 0.14);
+  spacedText(ctx, 'USED IN', right, u(geo.skills.y + 0.03), u(type.label) * 0.14, 'right');
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.fillRect(left, u(geo.skills.y + 0.046), right - left, Math.max(1, u(0.001)));
+  for (const row of geo.rows) {
+    const cy = u(row.y + row.h / 2);
+    const count = plural(row.skill.projects.length, 'project');
+    ctx.font = font(700, u(type.count));
+    const countWidth = ctx.measureText(count).width;
+    ctx.fillStyle = 'rgba(236, 242, 255, 0.9)';
+    fitText(ctx, row.skill.name, left, cy, u(type.name), 600, right - left - countWidth - u(0.014));
+    ctx.fillStyle = PAGE.accent;
+    ctx.font = font(700, u(type.count));
+    ctx.textAlign = 'right';
+    ctx.fillText(count, right, cy);
+    // The thread's socket on the box edge.
+    ctx.beginPath();
+    ctx.arc(u(geo.port), cy, u(0.0042), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(143, 180, 255, 0.55)';
+    ctx.fill();
+  }
+  ctx.textAlign = 'left';
+}
+
+// Threads from each skill's socket to the left edge of each of its projects' cards.
+function skillLinks(geo, filter = () => true) {
+  const links = [];
+  geo.rows.forEach(row => {
+    for (const id of row.skill.projects) {
+      const card = geo.cards.find(candidate => candidate.id === id);
+      if (card && filter(row.skill, id)) links.push({ row, card });
+    }
+  });
+  return links;
+}
+
+function drawSkillThreads(ctx, geo, unit, links, lit) {
+  const u = v => v * unit;
+  const bend = u(geo.reach * 0.42) * (geo.mirror ? -1 : 1);
+  ctx.lineCap = 'round';
+  for (const { row, card } of links) {
+    const x1 = u(geo.port);
+    const y1 = u(row.y + row.h / 2);
+    const x2 = u(geo.anchor(card));
+    const y2 = u(card.y + card.h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(x1 + bend, y1, x2 - bend, y2, x2, y2);
+    if (lit) {
+      ctx.shadowColor = LINE_GLOW;
+      ctx.shadowBlur = u(0.012);
+      ctx.lineWidth = Math.max(2, u(0.0026));
+      ctx.strokeStyle = LINE;
+    } else {
+      ctx.lineWidth = Math.max(1, u(0.0013));
+      ctx.strokeStyle = 'rgba(143, 180, 255, 0.11)';
+    }
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+}
+
+// The project cards: opaque, so the threads behind them never show through.
+function drawSkillCards(ctx, geo, unit) {
+  const { type } = geo;
+  const u = v => v * unit;
+  ctx.textBaseline = 'middle';
+  for (const card of geo.cards) {
+    const x = u(card.x);
+    const y = u(card.y);
+    const w = u(card.w);
+    const h = u(card.h);
+    roundedRect(ctx, x, y, w, h, u(0.012));
+    ctx.fillStyle = CARD_FILL;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, u(0.0012));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.stroke();
+    // The project's first picture, cropped to a small square.
+    const pad = h * 0.13;
+    const side = h - pad * 2;
+    const src = PROJECT_DETAILS[card.id].pages[0]?.image;
+    const image = src ? imageCache.get(src) : null; // skillsTextures starts the loads
+    ctx.save();
+    roundedRect(ctx, x + pad, y + pad, side * 1.15, side, u(0.008));
+    ctx.clip();
+    if (image?.ready) {
+      const { naturalWidth: iw, naturalHeight: ih } = image.img;
+      const boxAspect = 1.15;
+      const crop = iw / ih > boxAspect ? { w: ih * boxAspect, h: ih } : { w: iw, h: iw / boxAspect };
+      ctx.drawImage(image.img, (iw - crop.w) / 2, (ih - crop.h) / 2, crop.w, crop.h, x + pad, y + pad, side * 1.15, side);
+    } else {
+      ctx.fillStyle = '#232c44';
+      ctx.fillRect(x + pad, y + pad, side * 1.15, side);
+    }
+    ctx.restore();
+    const textX = x + pad * 2 + side * 1.15;
+    const textWidth = w - (textX - x) - u(0.022);
+    ctx.fillStyle = 'rgba(236, 242, 255, 0.94)';
+    if (type.kind) {
+      fitText(ctx, projectLabel(card.id), textX, y + h * 0.36, u(type.card), 650, textWidth);
+      ctx.fillStyle = 'rgba(205, 214, 232, 0.62)';
+      fitText(ctx, PROJECT_KINDS[card.id] ?? '', textX, y + h * 0.7, u(type.kind), 500, textWidth);
+    } else {
+      fitText(ctx, projectLabel(card.id), textX, y + h / 2, u(type.card), 650, textWidth);
+    }
+  }
+}
+
+// What is lit: a skill and its projects, or a project and its skills.
+function skillSelection(sel) {
+  if (!sel) return null;
+  if (sel.type === 'skill') {
+    const skill = skillById(sel.id);
+    return { skills: new Set([skill.id]), projects: new Set(skill.projects), filter: s => s.id === skill.id };
+  }
+  const skills = skillsOf(sel.id);
+  return { skills: new Set(skills.map(skill => skill.id)), projects: new Set([sel.id]), filter: (s, id) => id === sel.id };
+}
+
+// Over the cards and rows: dims what is not lit, outlines what is, and marks the chosen one.
+function drawSkillsOverlay(ctx, geo, unit, sel) {
+  const lit = skillSelection(sel);
+  if (!lit) return;
+  const u = v => v * unit;
+  for (const row of geo.rows) {
+    const x = u(row.x);
+    const y = u(row.y + row.h * 0.1);
+    const w = u(row.w);
+    const h = u(row.h * 0.8);
+    roundedRect(ctx, x, y, w, h, h / 2);
+    if (!lit.skills.has(row.skill.id)) {
+      ctx.fillStyle = SKILL_VEIL;
+      ctx.fill();
+      continue;
+    }
+    const chosen = sel.type === 'skill';
+    ctx.fillStyle = `rgba(143, 180, 255, ${chosen ? 0.16 : 0.1})`;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, u(0.0016));
+    ctx.strokeStyle = `rgba(143, 180, 255, ${chosen ? 0.7 : 0.45})`;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(u(geo.port), u(row.y + row.h / 2), u(0.0062), 0, Math.PI * 2);
+    ctx.shadowColor = LINE_GLOW;
+    ctx.shadowBlur = u(0.01);
+    ctx.fillStyle = '#e4edff';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  for (const card of geo.cards) {
+    roundedRect(ctx, u(card.x), u(card.y), u(card.w), u(card.h), u(0.012));
+    if (!lit.projects.has(card.id)) {
+      ctx.fillStyle = CARD_VEIL;
+      ctx.fill();
+      continue;
+    }
+    const chosen = sel.type === 'work';
+    ctx.shadowColor = LINE_GLOW;
+    ctx.shadowBlur = u(chosen ? 0.014 : 0.008);
+    ctx.lineWidth = Math.max(2, u(chosen ? 0.0024 : 0.0018));
+    ctx.strokeStyle = `rgba(176, 208, 255, ${chosen ? 1 : 0.85})`;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // The arrow says it opens.
+    ctx.fillStyle = PAGE.accent;
+    ctx.font = font(700, u(card.h * 0.42));
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('›', u(card.x + card.w - 0.012), u(card.y + card.h / 2));
+    ctx.textAlign = 'left';
+  }
+}
+
+// The chip that says what is lit, in words.
+function skillChipWords(sel) {
+  if (!sel) {
+    return { kicker: 'SKILLS AND PROJECTS', line: 'Point at a skill to see where I used it, or at a project to see its skills.' };
+  }
+  if (sel.type === 'skill') {
+    const skill = skillById(sel.id);
+    return { kicker: `${skill.name.toUpperCase()}  ·  ${plural(skill.projects.length, 'project').toUpperCase()}`, line: skill.line };
+  }
+  const skills = skillsOf(sel.id);
+  return {
+    kicker: `${projectLabel(sel.id).toUpperCase()}  ·  ${plural(skills.length, 'skill').toUpperCase()}`,
+    line: `${PROJECT_KINDS[sel.id] ?? 'A project'}. Skills: ${listWords(skills.map(skill => skill.name))}.`,
+  };
+}
+
+function drawSkillChip(ctx, w, h, unit, geo, sel) {
+  const { type } = geo;
+  const u = v => v * unit;
+  roundedRect(ctx, 2, 2, w - 4, h - 4, u(0.016));
+  ctx.fillStyle = 'rgba(12, 18, 32, 0.93)';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(143, 180, 255, 0.5)';
+  ctx.stroke();
+  const { kicker, line } = skillChipWords(sel);
+  const pad = u(0.018);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = PAGE.accent;
+  fitText(ctx, kicker, pad, Math.min(h * 0.27, pad + u(type.kicker) * 0.9), u(type.kicker), 800, w - pad * 2, 'left', u(type.kicker) * 0.12);
+  // The line: as many lines as the chip holds, shrunk until it fits.
+  const top = Math.min(h * 0.27, pad + u(type.kicker) * 0.9) + u(type.kicker) * 1.1;
+  let px = u(type.line);
+  let lines;
+  for (;;) {
+    ctx.font = font(500, px);
+    lines = wrapText(ctx, line, w - pad * 2);
+    if (lines.length * px * 1.38 <= h - top - pad * 0.6 || px < u(type.line) * 0.6) break;
+    px *= 0.94;
+  }
+  ctx.fillStyle = 'rgba(236, 242, 255, 0.88)';
+  ctx.textAlign = 'left';
+  lines.forEach((text, i) => ctx.fillText(text, pad, top + px * 0.69 + i * px * 1.38));
+}
+
 function revealMaterial(map, uniforms) {
   const material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   material.onBeforeCompile = shader => {
@@ -1542,7 +1872,7 @@ function revealMaterial(map, uniforms) {
     shader.fragmentShader = `uniform float uReveal;\nuniform float uAxis;\n${shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      float revealAt = uAxis < 0.5 ? vMapUv.x : 1.0 - vMapUv.y;
+      float revealAt = uAxis < 0.5 ? vMapUv.x : uAxis < 1.5 ? 1.0 - vMapUv.y : 1.0 - vMapUv.x;
       diffuseColor.a *= 1.0 - smoothstep(uReveal - 0.018, uReveal, revealAt);`,
     )}`;
   };
@@ -1619,6 +1949,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   CONTENT.about = { title: ZOOM_PANELS.about.title, subtitle: '', back: true, timeline: true, items: [] };
   // Resume: the sheet itself, large and scrolling, with its buttons beside it (resume-data.js).
   CONTENT.resume = { title: ZOOM_PANELS.resume.title, subtitle: '', back: true, sheet: RESUME_SHEET, items: [] };
+  // Skills: my skills and my projects, joined by threads (skills-data.js).
+  CONTENT.skills = { title: ZOOM_PANELS.skills.title, subtitle: '', back: true, skills: true, items: [] };
   for (const [id, detail] of Object.entries(PROJECT_DETAILS)) {
     CONTENT[id] = {
       title: detail.title,
@@ -1650,6 +1982,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const isList = id => Boolean(CONTENT[id]?.list);
   const isTimeline = id => Boolean(CONTENT[id]?.timeline);
   const isSheet = id => Boolean(CONTENT[id]?.sheet);
+  const isSkills = id => Boolean(CONTENT[id]?.skills);
   // The resume sheet's scroll: 0 = top, 1 = bottom; `sheetTarget` is where the wheel sent it.
   let sheetScroll = 0;
   let sheetTarget = 0;
@@ -1666,6 +1999,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let dwellItem = null;
   let dwell = 0;
   let tl = null; // the timeline's meshes and painters while it is built
+  // Skills: what is lit ({ type: 'skill' | 'work', id } or null), how far the threads have drawn in (0..1),
+  // and the panel's layers while it is built.
+  let skillSel = null;
+  let skillReveal = 1;
+  let skillHold = false; // no choosing by pointing until the pointer moves (just back from a project)
+  let sk = null;
   const listPageCount = id => Math.max(1, Math.ceil(CONTENT[id].items.length / CARDS_PER_PAGE));
   // Prev / next and a page counter: a project's pages, or a list with more than one page of cards.
   const pageCount = () => {
@@ -1689,6 +2028,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
       entryId = EXPERIENCE_DEFAULT;
       reveal = reducedMotion.matches ? REVEAL_END : -0.04;
       cardFade = 1;
+    }
+    if (isSkills(id) && !isProject(contentId)) {
+      skillSel = null;
+      skillReveal = reducedMotion.matches ? 1 : 0;
     }
     if (!isProject(id)) returnTo = null;
     if (isSheet(id) && !isSheet(contentId)) {
@@ -1759,6 +2102,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
         ...Array.from({ length: slots }, (_, slot) => ({ id: `goto-${slot}`, label: '', kind: 'goto', slot })),
         { id: 'back', label: '‹  Back', kind: 'back' },
       ];
+    } else if (content.skills) {
+      // A button per skill row, one per project card, then Back.
+      defs = [
+        ...SKILLS.map(skill => ({ id: `skill-${skill.id}`, label: `${skill.name}: used in ${plural(skill.projects.length, 'project')}`, kind: 'skill', skill: skill.id })),
+        ...PROJECT_ORDER.map(id => ({ id: `work-${id}`, label: `${projectLabel(id)}, ${PROJECT_KINDS[id] ?? 'project'}: open it`, kind: 'work', target: id })),
+        { id: 'back', label: '‹  Back', kind: 'back' },
+      ];
     } else if (content.list) {
       // One page of cards, then prev / next when there is more than one page.
       const start = pageIndex * CARDS_PER_PAGE;
@@ -1779,7 +2129,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       button.textContent = def.kind === 'back'
         ? (content.pages && backTarget() ? `Back to ${ZOOM_PANELS[backTarget()].label.toLowerCase()}` : 'Back')
         : def.label;
-      return { ...def, page: Boolean(content.pages || content.timeline || content.sheet), button, hover: 0, press: 0, pop: 1, disabled: false };
+      return { ...def, page: Boolean(content.pages || content.timeline || content.sheet || content.skills), button, hover: 0, press: 0, pop: 1, disabled: false };
     });
     menu.replaceChildren(...items.map(item => item.button));
     syncPageState();
@@ -1788,6 +2138,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       menu.append(pageStatus);
     }
     if (content.timeline) syncEntry();
+    if (content.skills) syncSkills();
   }
 
   // The arrows go dim at the first and last page; the hidden buttons say so too.
@@ -1879,6 +2230,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let layoutName = '';
   let layout = LAYOUTS.wide;
   let panelBaseY = PANEL_Y;
+  let panelShift = 0;
+  let panelShiftTarget = 0;
   let panelParts = [];
   const buttonRects = []; // panel-local rectangles for hit testing
 
@@ -1950,6 +2303,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pageFrame = null;
     pagePaint = null;
     tl = null;
+    sk = null;
     sheet = null;
     buttonRects.length = 0;
   }
@@ -2071,7 +2425,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
     warmed = shape;
     const { lines, highlight } = timelineTextures(panelLayout);
     const { side, map } = sheetTextures(panelLayout, CONTENT.resume);
-    for (const texture of [lines.texture, highlight.texture, side.texture, map]) if (texture) renderer.initTexture(texture);
+    const skills = skillsTextures(LAYOUTS[shape === 'detail-wide' ? 'skills-wide' : shape]);
+    const skillLayers = [skills.back, skills.threads, skills.cards, skills.lit, skills.overlay, skills.chip].map(made => made.texture);
+    for (const texture of [lines.texture, highlight.texture, side.texture, map, ...skillLayers]) if (texture) renderer.initTexture(texture);
     if (!running) keepPrograms(); // it draws on the canvas, so only while the menu is not showing
     else warmed = '';
   }
@@ -2295,6 +2651,132 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
   }
 
+  // ---- Skills: two boxes joined by threads (skills-data.js) ------------------------------------------
+
+  // The panel's layers for one panel shape. The boxes, the faint threads and the cards never change, so
+  // they are made once and kept (see warmUp); the lit threads, the overlay and the chip are repainted
+  // only when what is lit changes.
+  function skillsTextures(panelLayout) {
+    const geo = skillsGeometry(panelLayout);
+    const key = panelLayout.width > 1 ? 'wide' : 'tall';
+    const { width: w, height: h } = panelLayout;
+    const back = keep(`skills-back-${key}`, () => makePageTexture(w, h, (ctx, cw, ch, unit) => drawSkillsBack(ctx, geo, unit)));
+    const threads = keep(`skills-threads-${key}`, () => makePageTexture(w, h, (ctx, cw, ch, unit) => drawSkillThreads(ctx, geo, unit, skillLinks(geo), false), 1024));
+    const cards = keep(`skills-cards-${key}`, () => {
+      const made = makePageTexture(w, h, (ctx, cw, ch, unit) => drawSkillCards(ctx, geo, unit));
+      // The pictures arrive later: repaint once they are all in (one that fails keeps its blank square).
+      // Painted only with pictures already loaded, so a failed one is not asked for again here.
+      const loads = PROJECT_ORDER.map(id => PROJECT_DETAILS[id].pages[0]?.image).filter(Boolean).map(src => loadImage(src));
+      if (loads.some(load => !load.ready)) {
+        Promise.all(loads.map(load => load.promise)).then(() => idle(() => {
+          made.paint();
+          if (!lost) renderer.initTexture(made.texture);
+        }));
+      }
+      return made;
+    });
+    const selectionKey = sel => (sel ? `${sel.type}:${sel.id}` : '');
+    const painter = (name, boxW, boxH, paint) => keep(`skills-${name}-${key}`, () => {
+      const painted = { key: selectionKey(skillSel), sel: skillSel };
+      const made = makePageTexture(boxW, boxH, (ctx, cw, ch, unit) => paint(ctx, cw, ch, unit, painted.sel), 1024);
+      made.show = sel => {
+        const next = selectionKey(sel);
+        if (painted.key === next) return;
+        painted.key = next;
+        painted.sel = sel;
+        made.paint();
+      };
+      return made;
+    });
+    const lit = painter('lit', w, h, (ctx, cw, ch, unit, sel) => {
+      const shown = skillSelection(sel);
+      if (shown) drawSkillThreads(ctx, geo, unit, skillLinks(geo, shown.filter), true);
+    });
+    const overlay = painter('overlay', w, h, (ctx, cw, ch, unit, sel) => drawSkillsOverlay(ctx, geo, unit, sel));
+    const chip = painter('chip', geo.chip.w, geo.chip.h, (ctx, cw, ch, unit, sel) => drawSkillChip(ctx, cw, ch, unit, geo, sel));
+    return { geo, back, threads, cards, lit, overlay, chip };
+  }
+
+  function buildSkills() {
+    const textures = skillsTextures(layout);
+    const { geo } = textures;
+    // Out from the skills: left to right, or right to left when mirrored (axis 2 measures from the right).
+    const uniforms = { reveal: { value: 0 }, axis: { value: geo.mirror ? 2 : 0 } };
+    sk = { geo, textures, uniforms };
+    const add = (w, h, order, z, material) => {
+      material.opacity = 0;
+      const mesh = new Mesh(new PlaneGeometry(w, h), material);
+      mesh.renderOrder = order;
+      mesh.position.z = z;
+      panelGroup.add(mesh);
+      panelParts.push(mesh);
+      return mesh;
+    };
+    const basic = texture => new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
+    for (const made of [textures.lit, textures.overlay, textures.chip]) made.show(skillSel);
+    const { width: w, height: h } = layout;
+    // Back to front: boxes and rows, faint threads, the (opaque) cards, the overlay, lit threads, the chip.
+    sk.back = add(w, h, 1.2, 0.004, basic(textures.back.texture));
+    sk.threads = add(w, h, 1.22, 0.0045, revealMaterial(textures.threads.texture, uniforms));
+    // Lit threads run over the cards, all the way to their project (the owner's request); faint ones stay behind.
+    sk.lit = add(w, h, 1.37, 0.0067, revealMaterial(textures.lit.texture, uniforms));
+    sk.cards = add(w, h, 1.3, 0.006, basic(textures.cards.texture));
+    sk.overlay = add(w, h, 1.35, 0.0065, basic(textures.overlay.texture));
+    sk.chip = add(geo.chip.w, geo.chip.h, 1.4, 0.007, basic(textures.chip.texture));
+    const at = fromCorner(geo.chip.x + geo.chip.w / 2, geo.chip.y + geo.chip.h / 2);
+    sk.chip.position.x = at.x;
+    sk.chip.position.y = at.y;
+  }
+
+  const sameSelection = (a, b) => (a?.type ?? '') === (b?.type ?? '') && (a?.id ?? '') === (b?.id ?? '');
+  const itemSelection = item => (item?.kind === 'skill' ? { type: 'skill', id: item.skill } : item?.kind === 'work' ? { type: 'work', id: item.target } : null);
+
+  function selectSkill(sel) {
+    if (!sel || sameSelection(sel, skillSel)) return;
+    skillSel = sel;
+    syncSkills();
+  }
+
+  // Keep the words screen readers hear and, when the panel is built, its lit layers in step.
+  function syncSkills() {
+    if (!skillSel) {
+      pageStatus.textContent = `${CONTENT.skills.title}. ${SKILLS.length} skills and ${PROJECT_ORDER.length} projects. ${skillChipWords(null).line}`;
+    } else if (skillSel.type === 'skill') {
+      const skill = skillById(skillSel.id);
+      pageStatus.textContent = `${skill.name}, used in ${plural(skill.projects.length, 'project')}: ${skill.projects.map(projectLabel).join(', ')}. ${skill.line}`;
+    } else {
+      pageStatus.textContent = `${projectLabel(skillSel.id)}, ${PROJECT_KINDS[skillSel.id] ?? 'a project'}. Skills: ${listWords(skillsOf(skillSel.id).map(skill => skill.name))}.`;
+    }
+    if (!pageStatus.isConnected) menu.append(pageStatus);
+    if (sk && builtContent === contentId) for (const made of [sk.textures.lit, sk.textures.overlay, sk.textures.chip]) made.show(skillSel);
+  }
+
+  // Arrow keys on Skills: Up / Down through the skills (or the project cards), Right from a skill to its
+  // first project, Left from a project in the first column to its first skill (mirrored on a phone).
+  function skillKey(current, pressed) {
+    // On a phone the sides are swapped, so Left and Right swap with them.
+    const swap = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
+    const key = sk?.geo.mirror ? swap[pressed] ?? pressed : pressed;
+    const skillItems = items.filter(item => item.kind === 'skill');
+    const works = items.filter(item => item.kind === 'work');
+    const columns = sk?.geo.columns ?? 1;
+    if (current.kind === 'skill') {
+      const i = skillItems.indexOf(current);
+      if (key === 'ArrowUp') return skillItems[i - 1];
+      if (key === 'ArrowDown') return skillItems[i + 1];
+      if (key === 'ArrowRight') return works.find(work => skillById(current.skill).projects.includes(work.target));
+      return null;
+    }
+    if (current.kind === 'work') {
+      const i = works.indexOf(current);
+      if (key === 'ArrowUp') return works[i - columns];
+      if (key === 'ArrowDown') return works[i + columns];
+      if (key === 'ArrowRight') return i % columns < columns - 1 ? works[i + 1] : null;
+      if (key === 'ArrowLeft') return i % columns > 0 ? works[i - 1] : skillItems.find(item => skillById(item.skill).projects.includes(current.target));
+    }
+    return null;
+  }
+
   // ---- Resume sheet ---------------------------------------------------------------------------
 
   // Where the sheet and its side column go, in panel units from the top left corner.
@@ -2412,6 +2894,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
     const pad = 0.06;
     if (content.timeline) buildTimeline();
+    if (content.skills) buildSkills();
     if (content.sheet) buildSheet();
     if (content.pages) {
       // The page texture covers the whole panel; the panel itself draws the title and header line.
@@ -2489,6 +2972,33 @@ export async function createVRScene({ view, image, menu, onLost }) {
         item.flat = true;
         item.base = new Vector3(x, y, 0.012);
         item.rect = { x, y, w: geo.node * 2, h: geo.node * 2 };
+        buttonRects.push(item.rect);
+        return;
+      }
+      if (item.kind === 'skill' || item.kind === 'work') {
+        // Over its row or card on the panel; it lights up in place.
+        const box = item.kind === 'skill' ? sk.geo.rows[SKILL_INDEX.get(item.skill)] : sk.geo.cards.find(card => card.id === item.target);
+        const w = box.w;
+        const h = item.kind === 'skill' ? box.h * 0.8 : box.h;
+        const { x, y } = fromCorner(box.x + box.w / 2, box.y + box.h / 2);
+        item.radius = item.kind === 'skill' ? h / 2 / w : 0.012 / w;
+        item.flat = true;
+        item.hitPad = item.kind === 'skill' ? box.h * 0.1 : Math.max(0, (sk.geo.cardStep - box.h) / 2);
+        // Lit only on hover: the resting mesh would be empty, so it is never drawn, and the glow's
+        // texture is kept, so returning to Skills makes no new canvases.
+        item.idle = new Mesh(new PlaneGeometry(0.001, 0.001), new MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 }));
+        item.idle.visible = false;
+        panelGroup.add(item.idle);
+        panelParts.push(item.idle);
+        const glow = keep(`skills-glow:${item.id}:${layoutName}`, () => ({
+          texture: makeTexture(320, (320 * h) / w, (ctx, cw, ch) => drawButton(ctx, cw, ch, item, true)),
+        }));
+        item.glow = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: glow.texture, transparent: true, depthWrite: false }));
+        item.glow.renderOrder = 3;
+        panelGroup.add(item.glow);
+        panelParts.push(item.glow);
+        item.base = new Vector3(x, y, 0.0068);
+        item.rect = { x, y, w, h };
         buttonRects.push(item.rect);
         return;
       }
@@ -2688,7 +3198,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const lensWidth = (zoomed ? rects[1].rx / zoom.grow : rects[1].rx) * 2;
     // Projects content is laid out for the whole screen; the menu for the lens.
     const widePanel = contentId !== 'menu' ? screenAspect > 1.05 : lensWidth >= 280;
-    const wanted = `${isProject(contentId) || isTimeline(contentId) || isSheet(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
+    const wanted = isSkills(contentId) && widePanel ? 'skills-wide' : `${isProject(contentId) || isTimeline(contentId) || isSheet(contentId) || isSkills(contentId) ? 'detail-' : ''}${widePanel ? 'wide' : 'tall'}`;
     if (wanted !== layoutName || builtContent !== contentId) buildPanel(wanted);
 
     // The panel zooms with the lens, then settles (it only ever shrinks relative to the lens) to fill about
@@ -2700,16 +3210,19 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
     // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
     // On a phone, a project's pages are text; a smaller controller leaves more of them readable.
-    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) || isTimeline(contentId) || isSheet(contentId) ? 0.42 : 0.6;
+    const screenHand = screenAspect > 1 ? 0.85 : isProject(contentId) || isTimeline(contentId) || isSheet(contentId) || isSkills(contentId) ? 0.42 : 0.6;
     handScale = 1 + (screenHand * fit - 1) * blend;
     model.scale.setScalar(tune.scale * handScale);
     const nudge = (0.03 * fit * blend);
     handBase.set(
-      HAND.x + ((HAND.x * screenAspect / 1.2) * fit - HAND.x) * blend + nudge * width / height,
+      // On Skills the controller sits a little further right (the owner's request).
+      HAND.x + ((HAND.x * screenAspect / 1.2) * fit - HAND.x) * blend + (nudge + (isSkills(contentId) ? 0.022 * fit * blend : 0)) * width / height,
       HAND.y + (HAND.y * fit - HAND.y) * blend - nudge,
       HAND.z,
     );
     panelBaseY = PANEL_Y;
+    // Skills on a wide screen sits a little left of centre (the owner's request); draw() eases it there.
+    panelShiftTarget = isSkills(contentId) && widePanel ? -0.05 * panelFit : 0;
 
     for (const [camera, sign] of [[leftEye, -1], [rightEye, 1]]) {
       const eye = sign * HALF_EYE * (1 - blend);
@@ -2730,40 +3243,41 @@ export async function createVRScene({ view, image, menu, onLost }) {
     pointer.y = y;
     pointer.known = true;
     if (!rects.length) return;
-    // While the lens zooms in or out, the aim holds still: the pointer's place relative to a growing,
-    // moving lens changes every frame and would swing the controller. The next move after it settles
-    // aims again.
-    if (zoom && zoom.u > 0 && zoom.u < 1) return;
     const [a, b] = rects;
-    if (zoom && zoom.u > 0) {
-      // Zooming into the right lens: it is the only view that matters.
-      inBridge = false;
-      aim.u = MathUtils.clamp((x - b.cx) / b.rx, -1.15, 1.15);
-      aim.v = MathUtils.clamp(-(y - b.cy) / b.ry, -1.15, 1.15);
-      return;
-    }
+    inBridge = false;
     // The whole headset view steers one controller: the middle of the screen (between the lenses) aims
     // at the middle of the panel, and the lenses' outer edges at its sides (the owner's request,
     // 2026-12-02; before, the pointer steered one lens directly and stuck at its edge over the nose).
     const mid = (a.cx + b.cx) / 2;
     const span = Math.max(1, b.cx + b.rx - mid);
-    inBridge = false;
-    aim.u = MathUtils.clamp((x - mid) / span, -1.15, 1.15);
-    aim.v = MathUtils.clamp(-(y - (a.cy + b.cy) / 2) / ((a.ry + b.ry) / 2), -1.15, 1.15);
+    let u = (x - mid) / span;
+    let v = -(y - (a.cy + b.cy) / 2) / ((a.ry + b.ry) / 2);
+    // Zoomed into the right lens it is the only view that matters, so the ray ends under the pointer.
+    // While the lens zooms the two mappings blend by how far it has grown, so the controller can still
+    // be aimed mid-zoom (the owner's request, 2026-12-02) without jumping when the zoom starts or ends.
+    // Aim only changes when the pointer moves, so a still pointer keeps the controller still.
+    const w = zoom ? MathUtils.clamp(zoom.u, 0, 1) : 0;
+    if (w > 0) {
+      u += ((x - b.cx) / b.rx - u) * w;
+      v += (-(y - b.cy) / b.ry - v) * w;
+    }
+    aim.u = MathUtils.clamp(u, -1.15, 1.15);
+    aim.v = MathUtils.clamp(v, -1.15, 1.15);
   }
 
   function aimAtItem(item) {
-    aim.u = (item.rect.x * panelFit) / (TAN_HALF_FOV * PANEL_DISTANCE * viewAspect);
+    aim.u = (item.rect.x * panelFit + panelShift) / (TAN_HALF_FOV * PANEL_DISTANCE * viewAspect);
     aim.v = (item.rect.y * panelFit + panelBaseY) / (TAN_HALF_FOV * PANEL_DISTANCE);
   }
 
   function itemAt(x, y) {
     const pad = 0.014;
-    return items.find(({ rect, disabled, pop }) => !disabled && pop > 0.3 && Math.abs(x - rect.x) <= rect.w / 2 + pad && Math.abs(y - rect.y) <= rect.h / 2 + pad) ?? null;
+    return items.find(({ rect, disabled, pop, hitPad = pad }) => !disabled && pop > 0.3 && Math.abs(x - rect.x) <= rect.w / 2 + hitPad && Math.abs(y - rect.y) <= rect.h / 2 + hitPad) ?? null;
   }
 
   // Swap the panel between the Projects list and one project's pages. The glass stays; the words fade in.
   function openContent(id) {
+    if (isSkills(id) && isProject(contentId)) skillHold = true;
     applyContent(id, { fade: !reducedMotion.matches });
     hovered = null;
     pressedItem = null;
@@ -2774,6 +3288,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (aimMode === 'keyboard') {
       ((isProject(contentId) && items.find(item => item.id === 'next'))
         || (isTimeline(contentId) && items.find(item => item.entry === entryId))
+        || (isSkills(contentId) && items.find(item => sameSelection(itemSelection(item), skillSel)))
         || items[0])?.button.focus({ preventScroll: true });
     }
   }
@@ -2817,6 +3332,22 @@ export async function createVRScene({ view, image, menu, onLost }) {
     if (stopping || !running || item.disabled) return;
     if (isSheet(contentId) && item.kind === 'link') {
       openLink(item);
+      return;
+    }
+    if (isSkills(contentId) && item.kind === 'skill') {
+      selectSkill(itemSelection(item));
+      return;
+    }
+    if (isSkills(contentId) && item.kind === 'work') {
+      const sel = itemSelection(item);
+      // On touch there is no pointing without tapping, so the first tap only lights the project's skills.
+      if (aimMode === 'touch' && !sameSelection(sel, skillSel)) {
+        selectSkill(sel);
+        return;
+      }
+      selectSkill(sel);
+      returnTo = contentId; // set first: the project's Back pill names Skills
+      openContent(item.target);
       return;
     }
     if (isTimeline(contentId) && item.kind === 'node') {
@@ -2868,6 +3399,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
     aimMode = 'mouse';
     rayTarget = 1;
+    skillHold = false;
     setAimFromPointer(event.clientX, event.clientY);
   }
 
@@ -2978,6 +3510,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     rayTarget = 1;
     aimAtItem(item);
     if (item.kind === 'node') selectEntry(item.entry);
+    if (item.kind === 'skill' || item.kind === 'work') selectSkill(itemSelection(item));
   };
   const onFocusOut = event => {
     if (focusedItem?.button === event.target) focusedItem = null;
@@ -2996,6 +3529,18 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const onMenuKey = event => {
     const index = items.findIndex(entry => entry.button === event.target);
     if (index < 0) return;
+    if (isSkills(contentId) && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      const next = items[index].kind === 'back'
+        ? (event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? items.find(item => sameSelection(itemSelection(item), skillSel)) ?? items.find(item => item.kind === 'skill')
+          : null)
+        : skillKey(items[index], event.key);
+      // Up from the first skill (or the top row of projects) falls through to the global "leave".
+      if (!next && event.key === 'ArrowUp' && items[index].kind !== 'back') return;
+      event.preventDefault();
+      next?.button.focus({ preventScroll: true });
+      return;
+    }
     if (isTimeline(contentId) && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       event.preventDefault();
       stepEntry(event.key === 'ArrowRight' ? 1 : -1);
@@ -3100,13 +3645,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
     updateTip();
     updateHover();
     // No choosing while the panel zooms (the ray sweeps across it without the visitor moving).
-    if (tl && aimMode === 'mouse' && hovered?.kind === 'node' && (!zoom || zoom.u >= 1)) {
+    // Pointing at a timeline logo (for a moment), a skill or a project card chooses it.
+    const dwells = (tl && hovered?.kind === 'node') || (sk && !skillHold && (hovered?.kind === 'skill' || hovered?.kind === 'work'));
+    if (dwells && aimMode === 'mouse' && (!zoom || zoom.u >= 1)) {
       if (dwellItem !== hovered) {
         dwellItem = hovered;
         dwell = 0;
       }
       dwell += dt;
-      if (dwell > 0.14) selectEntry(hovered.entry);
+      // A timeline logo waits a moment (the ray sweeps across the line); Skills lights up at once (the
+      // owner's request).
+      if (hovered.kind !== 'node' || dwell > 0.14) {
+        if (hovered.kind === 'node') selectEntry(hovered.entry);
+        else selectSkill(itemSelection(hovered));
+      }
     } else {
       dwellItem = null;
     }
@@ -3161,10 +3713,27 @@ export async function createVRScene({ view, image, menu, onLost }) {
       tl.pulse.material.opacity = presence * (1 - phase) * 0.75;
     }
 
+    // Skills: the threads draw themselves from the skills to the projects (a shader uniform); the rest
+    // fades in with the panel.
+    if (sk) {
+      if (skillReveal < 1 && presence > 0.5) skillReveal = reducedMotion.matches ? 1 : Math.min(1, skillReveal + dt / 0.9);
+      const { geo } = sk;
+      const from = geo.mirror ? 1 - geo.port / layout.width : geo.port / layout.width;
+      const to = geo.mirror ? 1 - (geo.projects.x + geo.projects.w - 0.03) / layout.width : (geo.projects.x + 0.03) / layout.width;
+      sk.uniforms.reveal.value = skillReveal >= 1 ? 1.05 : from + (to - from) * (1 - (1 - skillReveal) ** 2);
+      const shown = presence * (1 - (1 - pageFade) ** 3);
+      for (const mesh of [sk.back, sk.threads, sk.lit, sk.cards, sk.overlay]) mesh.material.opacity = shown;
+      sk.chip.material.opacity = shown * MathUtils.clamp(skillReveal * 1.5, 0, 1);
+    }
+
     // Panel + buttons
-    panelGroup.rotation.y = -aim.u * 0.035;
-    panelGroup.rotation.x = aim.v * 0.025;
-    panelGroup.position.y = panelBaseY + Math.sin(time * 0.9) * 0.006 * sway;
+    // Skills is dense (thin threads, small type), so its panel follows the aim and breathes less.
+    const calm = sk ? 0.4 : 1;
+    panelGroup.rotation.y = -aim.u * 0.035 * calm;
+    panelGroup.rotation.x = aim.v * 0.025 * calm;
+    panelGroup.position.y = panelBaseY + Math.sin(time * 0.9) * 0.006 * sway * calm;
+    panelShift += (panelShiftTarget - panelShift) * (reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 6));
+    panelGroup.position.x = panelShift;
     panelGroup.scale.setScalar(panelFit * (0.94 + 0.06 * presence));
     for (const item of items) {
       const goal = hovered === item ? 1 : 0;
@@ -3403,7 +3972,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       if (id === contentId || !CONTENT[id]) return;
       // The zoom keeps asking for its list (or the timeline); that must not pull a visitor out of a
       // project's pages.
-      if ((isList(id) || isTimeline(id)) && isProject(contentId)) return;
+      if ((isList(id) || isTimeline(id) || isSkills(id)) && isProject(contentId)) return;
       applyContent(id);
       hovered = null;
       focusedItem = null;

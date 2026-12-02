@@ -9,11 +9,12 @@ export const PROJECT_LISTS = {
 export const isProjectList = id => Object.hasOwn(PROJECT_LISTS, id);
 
 // Every menu button that opens with the zoom into the right lens: the project lists, the Experience
-// timeline (experience-data.js) and the Resume page (resume-data.js). `label` names it on Back pills
-// and in the no-WebGL hint.
+// timeline (experience-data.js), the Skills panel (skills-data.js) and the Resume page (resume-data.js).
+// `label` names it on Back pills and in the no-WebGL hint.
 export const ZOOM_PANELS = {
   ...PROJECT_LISTS,
   about: { title: 'EXPERIENCE', label: 'Experience' },
+  skills: { title: 'SKILLS', label: 'Skills' },
   resume: { title: 'RESUME', label: 'Resume' },
 };
 

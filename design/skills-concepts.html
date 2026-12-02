@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skills panel — concepts</title>
+<style>
+  body{margin:0;background:#05070d;color:#eef3ff;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+  main{max-width:1600px;margin:0 auto;padding:32px 24px 80px}
+  h1{font-size:28px;letter-spacing:.12em;margin:0 0 6px}
+  p.lead{color:#cdd6e8;opacity:.8;margin:0 0 28px;max-width:900px;line-height:1.5}
+  svg{display:block;width:100%;height:auto;margin:0 0 48px;border-radius:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>SKILLS PANEL — CONCEPTS</h1>
+  <p class="lead">Mockups of the Skills panel inside the right lens, at the same zoom as Projects and Experience. One accent colour.
+  Every number is a count of projects from <code>project-data.js</code> tags. No percentages, stars or levels. Each skill links to the projects that prove it.</p>
+  <div id="out"></div>
+</main>
+<script>
+const C={bg:'#05070d',accent:'#8fb4ff',text:'#eef3ff',muted:'#cdd6e8'};
+const NS='http://www.w3.org/2000/svg';
+const FONT='"Helvetica Neue",Helvetica,Arial,sans-serif';
+function el(tag,a,p){const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);if(p)p.appendChild(n);return n}
+function R(p,x,y,w,h,o={}){return el('rect',{x,y,width:w,height:h,rx:o.r||0,fill:o.fill||'none','fill-opacity':o.fa??1,stroke:o.stroke||'none','stroke-opacity':o.sa??1,'stroke-width':o.sw??1,filter:o.glow?'url(#glow)':''},p)}
+function E(p,cx,cy,d,o={}){return el('circle',{cx,cy,r:d/2,fill:o.fill||'none','fill-opacity':o.fa??1,stroke:o.stroke||'none','stroke-opacity':o.sa??1,'stroke-width':o.sw??1,filter:o.glow?`url(#${o.glow===2?'glow2':'glow'})`:''},p)}
+function T(p,s,x,y,o={}){const n=el('text',{x,y,fill:o.c||C.text,'fill-opacity':o.a??1,'font-size':o.size||16,'font-weight':o.wt||400,'font-family':FONT,'letter-spacing':o.ls?`${o.ls/100}em`:0,'text-anchor':o.anchor||'start','dominant-baseline':o.base||'middle'},p);n.textContent=s;return n}
+function wrap(p,s,x,y,w,o={}){const size=o.size||16,lh=size*(o.lh||1.45);const words=s.split(' ');let line='',yy=y;const probe=T(p,'',x,y,o);
+  for(const wd of words){const t=line?line+' '+wd:wd;probe.textContent=t;if(probe.getComputedTextLength()>w&&line){T(p,line,x,yy,o);line=wd;yy+=lh}else line=t}
+  probe.textContent=line;probe.setAttribute('y',yy);return yy}
+function L(p,x1,y1,x2,y2,o={}){const d=o.curve?`M${x1} ${y1} C${o.curve.join(' ')} ${x2} ${y2}`:`M${x1} ${y1} L${x2} ${y2}`;return el('path',{d,fill:'none',stroke:o.c||C.accent,'stroke-opacity':o.a??1,'stroke-width':o.w??1.5,'stroke-linecap':'round','stroke-dasharray':o.dash||'',filter:o.glow?'url(#glow)':''},p)}
+
+function screen(id){
+  const s=el('svg',{viewBox:'0 0 1600 1040',id},document.getElementById('out'));
+  const defs=el('defs',{},s);
+  defs.innerHTML=`<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow2" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <radialGradient id="lens" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#1c2640"/><stop offset="1" stop-color="#05070d"/></radialGradient>
+  <linearGradient id="thumb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34466e"/><stop offset="1" stop-color="#1d2740"/></linearGradient>
+  <clipPath id="panelclip"><rect x="0" y="0" width="1440" height="810" rx="36"/></clipPath>`;
+  R(s,0,0,1600,1040,{fill:'url(#lens)'});
+  const g=el('g',{transform:'translate(80 70)'},s);
+  R(g,0,0,1440,810,{fill:'#1b2438',fa:.86,stroke:'#ffffff',sa:.14,sw:1.5,r:36});
+  const p=el('g',{'clip-path':'url(#panelclip)'},g);
+  R(p,48,26,112,40,{fill:'#fff',fa:.08,stroke:'#fff',sa:.18,r:20});T(p,'‹  Menu',104,47,{size:16,wt:600,anchor:'middle'});
+  T(p,'SKILLS',186,47,{size:26,wt:800,ls:14});
+  T(p,'JAYESH FATNANI  /  XR DEVELOPER',1392,47,{size:13,wt:600,ls:10,a:.55,anchor:'end'});
+  R(p,48,90,1344,1,{fill:'#fff',fa:.12});
+  return {s,p};
+}
+function controller(s,tx,ty){const tipX=1352,tipY=842;
+  L(s,tipX,tipY,tx,ty,{w:3,a:.85,glow:1});E(s,tx,ty,14,{fill:'#fff',glow:2});
+  el('rect',{x:1360,y:850,width:70,height:170,rx:34,fill:'#2a2e37',stroke:'#fff','stroke-opacity':.08,transform:'rotate(-38 1395 935)'},s);
+  E(s,1400,880,118,{stroke:'#3b404b',sw:16});E(s,tipX,tipY,10,{fill:'#dfe7ff'});}
+function note(s,title,body){T(s,title,80,918,{size:20,wt:800,c:C.accent,ls:8});wrap(s,body,80,956,1440,{size:16,c:C.muted,a:.85});}
+function stars(p,seed,n){let v=seed;const r=()=>{v=(v*9301+49297)%233280;return v/233280};for(let i=0;i<n;i++)E(p,40+r()*1360,110+r()*680,1.5+r()*2.5,{fill:'#fff',fa:.06+r()*.22})}
+function card(p,x,y,w,h){R(p,x,y,w,h,{fill:'#0c1220',fa:.6,stroke:'#fff',sa:.12,r:24})}
+function projRow(p,x,y,w,nm,i,hov){
+  R(p,x,y,w,58,{fill:'#fff',fa:hov?.12:.05,stroke:hov?C.accent:'#fff',sa:hov?.9:.1,r:14,glow:hov});
+  R(p,x+10,y+8,64,42,{fill:'url(#thumb)',r:8});T(p,String(i+1).padStart(2,'0'),x+42,y+30,{size:13,wt:700,c:C.accent,anchor:'middle'});
+  T(p,nm,x+90,y+30,{size:18,wt:600});T(p,'›',x+w-18,y+30,{size:26,wt:700,c:C.accent,anchor:'end'});}
+
+/* ---------- facts (from project-data.js tags and copy) ---------- */
+const PROJECTS=['Party Games','StrangeChess','Life of a Pirate','FitVerse','MR Portal','Virtual Pet','VRATS','RPG Chess','Casual Pirate','Web Shooter','Cookie Gambit','Brightness','Circular Tennis','Hole in the Wall','Motion Copy','VR Chess','Servo from Unity','Age of Surviving'];
+const USES={
+  'Unity':['Party Games','Life of a Pirate','FitVerse','MR Portal','VRATS','RPG Chess','Casual Pirate','Web Shooter','Cookie Gambit','Brightness','Circular Tennis','Hole in the Wall','VR Chess','Servo from Unity'],
+  'Meta Quest':['Party Games','FitVerse','MR Portal','VRATS','VR Chess'],
+  'Mixed reality':['MR Portal'],
+  'Multiplayer':['Party Games','Web Shooter'],
+  'MediaPipe':['Hole in the Wall','Motion Copy'],
+  'Hardware':['Brightness','Servo from Unity','VRATS','MR Portal'],
+  'Chess AI':['StrangeChess','RPG Chess','VR Chess'],
+  'C# / .NET':['StrangeChess'],
+  'C++ / OpenGL':['Virtual Pet'],
+  'WebGL / WASM':['Web Shooter','StrangeChess'],
+  'Game jams':['Cookie Gambit','Circular Tennis','Age of Surviving'],
+};
+
+/* ---------- A: constellation ---------- */
+const DOMAINS=[
+  {name:'XR',ang:-158,skills:[['Meta Quest',5],['Mixed reality',1],['Hand tracking',1]]},
+  {name:'MULTIPLAYER',ang:-96,skills:[['Online multiplayer',2],['Relay server',1]]},
+  {name:'COMPUTER VISION',ang:-34,skills:[['MediaPipe',2],['Pose to 3D rig',1]]},
+  {name:'HARDWARE',ang:20,skills:[['ESP8266',1],['Servo control',1],['3D printing',2]]},
+  {name:'WEB',ang:98,skills:[['WebGL',1],['WebAssembly',1],['three.js',1]]},
+  {name:'ENGINES & AI',ang:156,skills:[['Chess AI',3],['C# / .NET',1],['C++ / OpenGL',1]]},
+];
+function constellation(p,cx,cy,s,sel,o={}){const pos={},rad=a=>a*Math.PI/180,dim=sel?(o.soft?0.5:0.33):1;
+  const lines=el('g',{},p),nodes=el('g',{},p);
+  E(lines,cx,cy,560*s,{stroke:C.accent,sa:.06,sw:1});E(lines,cx,cy,900*s,{stroke:C.accent,sa:.04,sw:1});
+  for(const d0 of DOMAINS){const d={...d0,ang:o.captions&&Math.abs(d0.ang)>140?Math.sign(d0.ang)*148:d0.ang};const hx=cx+440*s*Math.cos(rad(d.ang)),hy=cy+(o.captions?190:215)*s*Math.sin(rad(d.ang));
+    L(lines,cx,cy,hx,hy,{a:.22*dim,w:1.5});const k=d.skills.length,spread=k===2?70:(o.captions?50:46);
+    d.skills.forEach(([nm,c],i)=>{const a=rad(d.ang+(i-(k-1)/2)*spread),sx=hx+130*s*Math.cos(a),sy=hy+(o.captions?105:72)*s*Math.sin(a),on=sel===nm;
+      L(lines,hx,hy,sx,sy,{a:on?.9:.35*dim,w:on?2.5:1.2});const dd=(16+c*5)*s;
+      E(nodes,sx,sy,dd,{fill:C.accent,fa:on?1:.2*dim+.04,stroke:C.accent,sa:on?1:.7*dim,sw:1.5,glow:on?2:1});
+      const ly=sy+dd/2+14*s;T(nodes,nm,sx,ly,{size:Math.round(15*s),wt:on?700:600,a:on?1:.85*dim,anchor:'middle'});
+      if(o.pills&&!on){R(nodes,sx-17*s,ly+11*s,34*s,18*s,{fill:C.accent,fa:.12*dim,stroke:C.accent,sa:.35*dim,r:9*s});T(nodes,'×'+c,sx,ly+20.5*s,{size:Math.round(11*s),wt:800,c:C.accent,a:dim,anchor:'middle'})}
+      if(o.captions)T(nodes,INFO[nm].s,sx,ly+19*s,{size:Math.round(12*s),wt:500,c:C.muted,a:.62*dim,anchor:'middle'});
+      pos[nm]=[sx,sy,dd,ly]});
+    E(nodes,hx,hy,12*s,{fill:C.accent,fa:dim});T(nodes,d.name,hx,hy+(Math.sin(rad(d.ang))<-.5?22:-20)*s,{size:Math.round(12*s),wt:700,c:C.accent,ls:14,a:.9*dim,anchor:'middle'})}
+  E(nodes,cx,cy,190*s,{stroke:C.accent,sa:.14});
+  E(nodes,cx,cy,150*s,{fill:C.accent,fa:.12,stroke:C.accent,sa:.8,sw:2,glow:1});
+  T(nodes,'UNITY · C#',cx,cy-8*s,{size:Math.round(21*s),wt:800,ls:6,anchor:'middle'});
+  T(nodes,'in 15 of 18 projects',cx,cy+18*s,{size:Math.round(13*s),c:C.muted,a:.7,anchor:'middle'});
+  return pos}
+
+{const {s,p}=screen('A1');stars(p,7,90);
+  T(p,'Point at a skill to see where I used it.',48,122,{size:15,c:C.muted,a:.6});
+  constellation(p,720,462,1,null);controller(s,80+770,70+540);
+  note(s,'A · CONSTELLATION  —  default','Unity · C# is the core and six areas orbit it. A node\'s size is how many projects use that skill. In the headset each ring sits at its own stereo depth, so the map floats inside the lens, and it draws outwards from the core the way the Experience line draws in. Nodes drift very slowly.');}
+{const {s,p}=screen('A2');stars(p,11,90);
+  const pos=constellation(p,480,460,.74,'Meta Quest');const x0=880,y0=118;card(p,x0,y0,512,566);
+  T(p,'SKILL',x0+32,y0+40,{size:12,wt:700,c:C.accent,ls:16});T(p,'META QUEST',x0+32,y0+78,{size:36,wt:800,ls:4});
+  wrap(p,'Standalone VR and mixed reality, built in Unity.',x0+32,y0+124,440,{size:17,c:C.muted,a:.85});
+  T(p,'USED IN 5 PROJECTS',x0+32,y0+176,{size:12,wt:700,c:C.accent,ls:16});
+  const [sx,sy,sd]=pos['Meta Quest'];
+  USES['Meta Quest'].forEach((nm,i)=>{const y=y0+200+i*68,hov=i===0;
+    L(p,sx+sd/2,sy,x0+24,y+29,{curve:[sx+260,sy,x0-180,y+29],a:hov?.85:.38,w:hov?2.5:1.5,glow:1});projRow(p,x0+24,y,464,nm,i,hov)});
+  controller(s,80+x0+320,70+y0+229);
+  note(s,'A · CONSTELLATION  —  skill selected','Pointing at a skill slides the map left and dims the rest. Threads of light run from the skill to a card with the projects that prove it. A project opens with a ‹ Skills pill, and Back returns to the same skill, as the Experience cards already do.');}
+
+
+/* ---------- A+: constellation with descriptions ---------- */
+const INFO={
+  'Meta Quest':{s:'5 Quest games',d:'Five Quest games: VR party games, boxing workouts, a rifle range, chess and a mixed reality portal.',pr:['Party Games','FitVerse','MR Portal','VRATS','VR Chess']},
+  'Mixed reality':{s:'A portal in your room',d:'A portal opens in your room onto a desert base, and the fight comes through it.',pr:['MR Portal']},
+  'Hand tracking':{s:'Grab with your hands',d:'Custom grabbing: pick magazines up with your bare hands.',pr:['MR Portal']},
+  'Online multiplayer':{s:'Room codes, online play',d:'A two-player Quest party game with room codes, and a shooter that runs in the browser.',pr:['Party Games','Web Shooter']},
+  'Relay server':{s:'My own game server',d:'A small relay server I wrote so browser players can see each other.',pr:['Web Shooter']},
+  'MediaPipe':{s:'Body-tracked games',d:'Pose tracking from a plain webcam: a game you play with your whole body, and a 3D character that copies you.',pr:['Hole in the Wall','Motion Copy']},
+  'Pose to 3D rig':{s:'A character copies you',d:"A rigged 3D character copies a person's movement from the camera.",pr:['Motion Copy']},
+  'ESP8266':{s:'VR slider, real bulb',d:'A slider in the headset dims and brightens a real bulb through an ESP8266 board.',pr:['Brightness']},
+  'Servo control':{s:'Unity moves a motor',d:'A servo motor turns along with a character animated in Unity.',pr:['Servo from Unity']},
+  '3D printing':{s:'Printed rifle and gun',d:'A 3D-printed .22 rifle holds the Quest controller, and a printed gun controls the game gun.',pr:['VRATS','MR Portal']},
+  'WebGL':{s:'Shooter in the browser',d:'A multiplayer Unity 6 shooter built for WebGL.',pr:['Web Shooter']},
+  'WebAssembly':{s:'Chess engine on the web',d:'StrangeChess compiled to WebAssembly so you can play it in the browser.',pr:['StrangeChess']},
+  'three.js':{s:'This portfolio',d:'This portfolio: the headset, the stereo menu and the controller you are holding.',pr:['This portfolio']},
+  'Chess AI':{s:'My engine, 3 games',d:'My own chess engine (bitboards, alpha-beta search), reused in a hackathon RPG and in VR.',pr:['StrangeChess','RPG Chess','VR Chess']},
+  'C# / .NET':{s:'StrangeChess engine',d:'A UCI chess engine in C# with no chess libraries, tested against Stockfish.',pr:['StrangeChess']},
+  'C++ / OpenGL':{s:'Desktop penguins',d:'A Windows desktop pet: penguins walk along your taskbar and run from the cursor.',pr:['Virtual Pet']},
+};
+function chip(p,x,y,w,nm,lit,h=40){R(p,x,y,w,h,{fill:'#fff',fa:lit?.1:.03,stroke:lit?C.accent:'#fff',sa:lit?.85:.08,r:10,glow:lit===2});
+  R(p,x+6,y+6,h*1.15,h-12,{fill:'url(#thumb)',r:6,fa:lit?1:.4});T(p,nm,x+h*1.15+16,y+h/2+1,{size:14,wt:600,a:lit?1:.4});if(lit)T(p,'›',x+w-12,y+h/2+1,{size:20,wt:700,c:C.accent,anchor:'end'})}
+function nodeCard(p,x,y,nm,o={}){const w=o.w||330,info=INFO[nm];let left=Math.max(48,Math.min(1392-w,x-w/2));
+  const g=el('g',{},p);
+  const bg=R(g,left,y,w,10,{fill:'#0c1220',fa:.96,stroke:C.accent,sa:.7,sw:1.5,r:16,glow:1});
+  el('path',{d:`M${x-11} ${y+1} L${x} ${y-11} L${x+11} ${y+1} Z`,fill:'#0c1220',stroke:C.accent,'stroke-opacity':.7,'stroke-width':1.5},g);R(g,x-12,y+0.5,24,3,{fill:'#0c1220'});
+  T(g,nm.toUpperCase()+'  ·  '+info.pr.length+(info.pr.length>1?' PROJECTS':' PROJECT'),left+20,y+26,{size:11,wt:800,c:C.accent,ls:12});
+  let yy=wrap(g,info.d,left+20,y+52,w-40,{size:14.5,c:C.text,a:.88});yy+=20;
+  info.pr.forEach((pr,i)=>{chip(g,left+14,yy,w-28,pr,i===(o.hov??-1)?2:1,38);yy+=44});bg.setAttribute('height',yy-y+8);return {left,w,bottom:yy+8}}
+
+{const {s,p}=screen('A3');stars(p,31,90);
+  T(p,'Point at a skill to see what I did with it.',48,122,{size:15,c:C.muted,a:.6});
+  const pos=constellation(p,720,470,1,'MediaPipe',{soft:1,pills:1});const [x,y,dd,ly]=pos['MediaPipe'];
+  const c=nodeCard(p,x,ly+22,'MediaPipe',{hov:0});
+  controller(s,80+c.left+170,70+c.bottom-60);
+  note(s,'A3 · CONSTELLATION  —  card unfolds under the skill','Every skill shows a small ×n pill (number of projects). Pointing at one unfolds a card right under it, floating a little in front in stereo: what I did with the skill in one line, and its projects as buttons. The rest of the map only dims a little, so it still reads as a constellation. Moving to another skill folds this card and opens the next one under that skill.');}
+
+{const {s,p}=screen('A4');stars(p,37,90);
+  const sel='3D printing',info=INFO[sel];
+  R(p,48,108,1344,92,{fill:'#0c1220',fa:.7,stroke:C.accent,sa:.35,r:18});
+  E(p,82,154,16,{fill:C.accent,glow:2});T(p,'3D PRINTING',104,140,{size:22,wt:800,ls:6});T(p,'HARDWARE  ·  2 PROJECTS',104,168,{size:11,wt:800,c:C.accent,ls:12,a:.85});
+  R(p,330,126,1,56,{fill:'#fff',fa:.12});wrap(p,info.d,354,142,500,{size:15,c:C.muted,a:.9});
+  info.pr.forEach((pr,i)=>chip(p,890+i*250,132,236,pr,i===0?2:1,44));
+  const pos=constellation(p,720,500,.84,sel,{soft:1,pills:1});const [x,y]=pos[sel];
+  L(p,x,y-16,x,200,{a:.35,w:1.5,dash:'3 6'});
+  controller(s,80+x,70+y);
+  note(s,'A4 · CONSTELLATION  —  info bar always on top','A bar along the top is always there. It shows whatever skill you point at: name, area, what I did with it in one line, and its projects as buttons, with a faint line dropping to the skill. With nothing pointed at, it shows Unity · C# (15 of 18 projects). The map never moves, so nothing jumps while you aim.');}
+
+{const {s,p}=screen('A5');stars(p,41,90);
+  T(p,'Every skill says what I did with it. Point at one for its projects.',48,122,{size:15,c:C.muted,a:.6});
+  constellation(p,720,452,1,null,{captions:1});controller(s,80+770,70+545);
+  note(s,'A5 · CONSTELLATION  —  captions always on','No hover needed to get the gist: each skill carries a tiny caption under its name (MediaPipe: body-tracked games, 3D printing: printed rifle and gun, three.js: this portfolio). Pointing at a skill then opens the A3 card with the full line and project buttons. Busier, but a visitor who never aims still learns something.');}
+
+{const {s,p}=screen('A6');stars(p,43,80);
+  const sel='MediaPipe',info=INFO[sel];const pos=constellation(p,465,480,.68,sel);const [sx,sy,sd]=pos[sel];
+  const x0=860;T(p,'MEDIAPIPE',x0,130,{size:30,wt:800,ls:4});T(p,'COMPUTER VISION  ·  2 OF 18 PROJECTS',x0,162,{size:11,wt:800,c:C.accent,ls:12});
+  wrap(p,info.d,x0,192,520,{size:15,c:C.muted,a:.88});
+  const lit=new Set(info.pr);let k=0;
+  PROJECTS.forEach((nm,i)=>{const cx=x0+(i%2)*270,cy=262+Math.floor(i/2)*48,on=lit.has(nm);
+    if(on)L(p,sx+sd/2,sy,cx,cy+20,{curve:[sx+250,sy,cx-170,cy+20],a:.85,w:2,glow:1});
+    chip(p,cx,cy,258,nm,on?(k++===0?2:1):0,40)});
+  controller(s,80+x0+150,70+262+6*48+20);
+  note(s,'A6 · CONSTELLATION + PROOF THREADS','The constellation on the left, all 18 projects on the right (the part of C you liked). Pointing at a skill writes what I did with it at the top and runs threads to the projects that used it, which light up. It works the other way too: point at a project and its skills light up in the constellation. Click a lit project to open it with a ‹ Skills pill.');}
+
+/* ---------- B: loadout ---------- */
+const ITEMS=[['UNITY','Unity',14],['JAM','Game jams',3],['QUEST','Meta Quest',5],['MR','Mixed reality',1],['NET','Multiplayer',2],['POSE','MediaPipe',2],
+  ['8266','ESP8266',1],['SERVO','Servo',1],['3D','3D printing',1],['GL','C++ / OpenGL',1],['AI','Chess AI',3],['WEB','WebGL / WASM',2]];
+function itemIcon(p,code,cx,cy,on){
+  const g=el('g',{},p);
+  if(code==='QUEST'){R(g,cx-34,cy-18,68,36,{stroke:C.accent,sw:2.5,r:12,sa:on?1:.8});E(g,cx-14,cy,16,{stroke:C.accent,sw:2});E(g,cx+14,cy,16,{stroke:C.accent,sw:2})}
+  else if(code==='POSE'){const J=[[0,-26],[0,-8],[-16,-14],[16,-14],[-22,4],[22,4],[0,12],[-10,30],[10,30]];E(g,cx,cy-34,12,{stroke:C.accent,sw:2});
+    [[1,0],[1,2],[1,3],[2,4],[3,5],[1,6],[6,7],[6,8]].forEach(([a,b])=>L(g,cx+J[a][0],cy+J[a][1],cx+J[b][0],cy+J[b][1],{w:2.5}));J.forEach(j=>E(g,cx+j[0],cy+j[1],5,{fill:C.accent}))}
+  else T(g,code,cx,cy,{size:code.length>3?18:24,wt:800,c:C.accent,ls:6,anchor:'middle'});
+  return g}
+function loadout(p,selName){
+  const tabs=['ALL','XR','MULTIPLAYER','VISION','HARDWARE','ENGINES','WEB'];let tx=48;
+  tabs.forEach((t,i)=>{const w=t.length*8+28;R(p,tx,112,w,34,{fill:i===0?C.accent:'#fff',fa:i===0?.9:.05,stroke:'#fff',sa:i===0?0:.12,r:17});T(p,t,tx+w/2,130,{size:11,wt:700,ls:10,c:i===0?'#0c1220':C.text,a:i===0?1:.75,anchor:'middle'});tx+=w+10});
+  const sz=148,gap=16,gx=48,gy=172;let sel=null;
+  ITEMS.forEach(([code,nm,cnt],i)=>{const x=gx+(i%4)*(sz+gap),y=gy+Math.floor(i/4)*(sz+gap+6),on=nm===selName;
+    R(p,x,y,sz,sz,{fill:'#fff',fa:on?.1:.04,stroke:on?C.accent:'#fff',sa:on?1:.1,sw:on?2:1,r:18,glow:on});
+    if(on){[[0,0,1,1],[1,0,-1,1],[0,1,1,-1],[1,1,-1,-1]].forEach(([a,b,dx,dy])=>{const cx=x+a*sz+dx*-6,cy=y+b*sz+dy*-6;L(p,cx,cy,cx+dx*22,cy,{w:3});L(p,cx,cy,cx,cy+dy*22,{w:3})});sel={x,y}}
+    itemIcon(p,code,x+sz/2,y+sz/2-12,on);
+    T(p,nm,x+sz/2,y+sz-24,{size:13,wt:600,a:.85,anchor:'middle'});
+    T(p,'×'+cnt,x+sz-12,y+18,{size:13,wt:800,c:C.accent,a:.9,anchor:'end'})});
+  return sel}
+if(false){const {s,p}=screen('B1');const sel=loadout(p,'MediaPipe');
+  const x0=730,y0=112;card(p,x0,y0,662,590);
+  R(p,x0+24,y0+24,614,250,{fill:'#000',fa:.25,r:16});
+  const cx=x0+331,cy=y0+152;E(p,cx,cy,230,{fill:C.accent,fa:.06});
+  const J={head:[0,-92],neck:[0,-62],ls:[-44,-56],rs:[44,-56],le:[-82,-18],re:[70,-92],lw:[-96,24],rw:[94,-120],hip:[0,10],lh:[-24,14],rh:[24,14],lk:[-38,62],rk:[30,64],la:[-46,104],ra:[44,104]};
+  [['neck','ls'],['neck','rs'],['ls','le'],['le','lw'],['rs','re'],['re','rw'],['neck','hip'],['hip','lh'],['hip','rh'],['lh','lk'],['lk','la'],['rh','rk'],['rk','ra']].forEach(([a,b])=>L(p,cx+J[a][0],cy+J[a][1],cx+J[b][0],cy+J[b][1],{w:3,a:.9,glow:1}));
+  E(p,cx+J.head[0],cy+J.head[1],34,{stroke:C.accent,sw:3,glow:1});Object.keys(J).filter(k=>k!=='head').forEach(k=>E(p,cx+J[k][0],cy+J[k][1],9,{fill:'#fff',glow:1}));
+  T(p,'LIVE PREVIEW',x0+40,y0+48,{size:12,wt:700,c:C.accent,ls:12,a:.8});
+  T(p,'MEDIAPIPE',x0+32,y0+318,{size:36,wt:800,ls:4});
+  wrap(p,'Full-body pose from a plain webcam, turned into game input.',x0+32,y0+360,600,{size:17,c:C.muted,a:.85});
+  T(p,'EQUIPPED IN 2 PROJECTS',x0+32,y0+412,{size:12,wt:700,c:C.accent,ls:16});
+  USES['MediaPipe'].forEach((nm,i)=>projRow(p,x0+24,y0+436+i*68,614,nm,i,i===0));
+  controller(s,80+x0+380,70+y0+465);
+  note(s,'B · LOADOUT  —  game inventory','Skills are items in a game inventory. The corner number is the stack: how many projects use it. The selected item shows a live 3D preview in the inspector (here a pose rig waving; a Quest headset turning for Meta Quest, a board for ESP8266), then its projects. Slots deal in like cards when the panel opens. Tabs filter by area.');}
+
+/* ---------- C: proof threads ---------- */
+{const {s,p}=screen('C1');const selS='Chess AI';
+  T(p,'Every skill is tied to the projects that use it.',48,122,{size:15,c:C.muted,a:.6});
+  const skills=Object.keys(USES);const sy0=172,sStep=54,sx=420;
+  const cols=2,pw=230,ph=50,px0=870,py0=150,pgx=22,pgy=8;const ppos={};
+  PROJECTS.forEach((nm,i)=>{const c=i%cols,r=Math.floor(i/cols);ppos[nm]=[px0+c*(pw+pgx),py0+r*(ph+pgy)]});
+  const lit=new Set(USES[selS]);const back=el('g',{},p),front=el('g',{},p);
+  skills.forEach((sk,i)=>{const y=sy0+i*sStep;USES[sk].forEach(nm=>{const [x,yy]=ppos[nm];const on=sk===selS;
+    L(on?front:back,sx+14,y,x,yy+ph/2,{curve:[sx+220,y,x-200,yy+ph/2],a:on?.95:.07,w:on?2.5:1.2,glow:on})})});
+  skills.forEach((sk,i)=>{const y=sy0+i*sStep,on=sk===selS;
+    if(on)R(p,60,y-22,sx-40,44,{fill:C.accent,fa:.12,stroke:C.accent,sa:.6,r:22});
+    T(p,sk,sx-16,y,{size:19,wt:on?800:600,a:on?1:.55,anchor:'end'});
+    T(p,String(USES[sk].length),84,y,{size:13,wt:800,c:C.accent,a:on?1:.5,anchor:'middle'});
+    E(p,sx+8,y,on?16:10,{fill:C.accent,fa:on?1:.5,glow:on?2:0})});
+  PROJECTS.forEach(nm=>{const [x,y]=ppos[nm],on=lit.has(nm);
+    R(p,x,y,pw,ph,{fill:'#fff',fa:on?.12:.03,stroke:on?C.accent:'#fff',sa:on?.9:.08,r:12,glow:on});
+    R(p,x+7,y+7,46,36,{fill:'url(#thumb)',r:7,fa:on?1:.4});
+    T(p,nm,x+64,y+ph/2+1,{size:15,wt:600,a:on?1:.4})});
+  const [hx,hy]=ppos['StrangeChess'];
+  controller(s,80+hx+pw-30,70+hy+ph/2);
+  note(s,'C · PROOF THREADS  —  skill selected','Skills on the left, all 18 projects on the right, joined by faint threads (a shader draws them in, like the Experience line). Pointing at a skill lights its threads and projects and dims the rest; pointing at a project lights it the other way, showing every skill it used. Click a lit project to open it with a ‹ Skills pill.');}
+
+
+/* ---------- C2: proof threads, labelled ---------- */
+{const {s,p}=screen('C2');
+  const PROJ=[['Party Games','VR multiplayer game'],['StrangeChess','Chess engine'],['Life of a Pirate','First-person game'],['FitVerse','VR fitness game'],['MR Portal','Mixed reality shooter'],['Virtual Pet','Desktop app'],['VRATS','VR rifle trainer'],['RPG Chess','Hackathon game'],['Casual Pirate','Casual game'],['Web Shooter','Browser multiplayer'],['Cookie Gambit','Game jam game'],['Brightness','VR + real hardware'],['Circular Tennis','Game jam game'],['Hole in the Wall','Body-tracked game'],['Motion Copy','Motion tracking'],['VR Chess','VR game'],['Servo from Unity','Hardware test'],['Age of Surviving','Game jam game']];
+  const SEL='Chess AI',HOV='StrangeChess',lit=new Set(USES[SEL]);
+  const LB={x:48,y:110,w:430,h:650},RB={x:862,y:110,w:530,h:650};
+  R(p,LB.x,LB.y,LB.w,LB.h,{fill:'#0c1220',fa:.5,stroke:'#fff',sa:.12,r:22});
+  R(p,RB.x,RB.y,RB.w,RB.h,{fill:'#0c1220',fa:.5,stroke:'#fff',sa:.12,r:22});
+  T(p,'MY SKILLS',72,142,{size:13,wt:800,c:C.accent,ls:16});
+  T(p,'Tools and areas I have built with',72,164,{size:13,c:C.muted,a:.65});
+  T(p,'SKILL',72,198,{size:11,wt:700,a:.45,ls:14});T(p,'USED IN',454,198,{size:11,wt:700,a:.45,ls:14,anchor:'end'});
+  R(p,72,212,382,1,{fill:'#fff',fa:.1});
+  T(p,'MY PROJECTS',886,142,{size:13,wt:800,c:C.accent,ls:16});
+  T(p,'18 projects  ·  click one to open it',886,164,{size:13,c:C.muted,a:.65});
+  T(p,'Each line joins a skill',670,146,{size:14,c:C.muted,a:.75,anchor:'middle'});
+  T(p,'to a project that uses it.',670,166,{size:14,c:C.muted,a:.75,anchor:'middle'});
+  T(p,'Point at either side to light up the matches.',670,194,{size:12,c:C.muted,a:.45,anchor:'middle'});
+  const cw=239,ch=54,c0=886,r0=186,pos={};PROJ.forEach(([nm],i)=>{pos[nm]=[c0+(i%2)*(cw+12),r0+Math.floor(i/2)*61]});
+  const skills=Object.keys(USES),rowY=i=>238+i*47,portX=LB.x+LB.w;
+  const back=el('g',{},p),front=el('g',{},p);
+  skills.forEach((sk,i)=>USES[sk].forEach(nm=>{const [x,y]=pos[nm],on=sk===SEL,ty=y+ch/2;
+    L(on?front:back,portX,rowY(i),x,ty,{curve:[portX+190,rowY(i),x-190,ty],a:on?.95:.08,w:on?2.5:1.2,glow:on})}));
+  skills.forEach((sk,i)=>{const y=rowY(i),on=sk===SEL,n=USES[sk].length;
+    if(on)R(p,60,y-20,406,40,{fill:C.accent,fa:.14,stroke:C.accent,sa:.6,r:20});
+    T(p,sk,76,y,{size:17,wt:on?800:600,a:on?1:.8});
+    T(p,n+(n===1?' project':' projects'),446,y,{size:13,wt:700,c:C.accent,a:on?1:.6,anchor:'end'});
+    E(p,portX,y,on?14:8,{fill:C.accent,fa:on?1:.45,glow:on?2:0})});
+  PROJ.forEach(([nm,sub])=>{const [x,y]=pos[nm],on=lit.has(nm),hv=nm===HOV;
+    R(p,x,y,cw,ch,{fill:'#141c30',r:12});
+    R(p,x,y,cw,ch,{fill:'#fff',fa:on?.1:.03,stroke:on?C.accent:'#fff',sa:on?(hv?1:.75):.08,sw:hv?2:1,r:12,glow:hv});
+    R(p,x+7,y+7,40,40,{fill:on?'url(#thumb)':'#232c44',r:8});
+    T(p,nm,x+58,y+19,{size:15,wt:600,a:on?1:.45});
+    T(p,sub,x+58,y+38,{size:12,c:C.muted,a:on?.8:.32});
+    if(on)T(p,'›',x+cw-12,y+ch/2,{size:22,wt:700,c:C.accent,anchor:'end'})});
+  R(p,500,684,340,62,{fill:'#0c1220',fa:.9,stroke:C.accent,sa:.5,r:16});
+  T(p,'CHESS AI  ·  3 PROJECTS',520,704,{size:11,wt:800,c:C.accent,ls:12});
+  T(p,'My own chess engine, reused in',520,724,{size:12.5,a:.85});T(p,'RPG Chess and VR Chess.',520,740,{size:12.5,a:.85});
+  const [hx,hy]=pos[HOV];controller(s,80+hx+cw-40,70+hy+ch/2);
+  note(s,'C2 · PROOF THREADS  —  labelled','What changed from C: two framed boxes with headings (MY SKILLS, MY PROJECTS), column labels (SKILL / USED IN), counts written as "14 projects" instead of a bare number, a short type under every project name, and a line in the middle saying what the threads mean. Pointing at Chess AI lights its 3 projects, and a chip at the bottom says what I did with it.');}
+
+/* ---------- D: hexagonal skill tree ---------- */
+const HEX=[
+  {q:0,r:0,name:'Unity · C#',n:15,core:1},
+  {q:0,r:-1,name:'Meta Quest',n:5,dom:'XR',p:[0,0]},
+  {q:-1,r:-1,name:'Mixed reality',n:1,p:[0,-1]},
+  {q:0,r:-2,name:'Hand tracking',n:1,p:[0,-1]},
+  {q:1,r:-1,name:'Multiplayer',n:2,dom:'NETWORK',p:[0,0]},
+  {q:2,r:-2,name:'Relay server',n:1,p:[1,-1]},
+  {q:1,r:0,name:'MediaPipe',n:2,dom:'VISION',p:[0,0]},
+  {q:2,r:-1,name:'Pose tracking',n:2,p:[1,0]},
+  {q:2,r:0,name:'Webcam games',n:1,p:[1,0]},
+  {q:0,r:1,name:'ESP8266',n:1,dom:'HARDWARE',p:[0,0]},
+  {q:1,r:1,name:'Servo control',n:1,p:[0,1]},
+  {q:0,r:2,name:'3D printing',n:1,p:[0,1]},
+  {q:-1,r:1,name:'Chess AI',n:3,dom:'ENGINES',p:[0,0]},
+  {q:-2,r:2,name:'C# / .NET',n:1,p:[-1,1]},
+  {q:-1,r:2,name:'C++ / OpenGL',n:1,p:[-1,1]},
+  {q:-1,r:0,name:'WebGL',n:1,dom:'WEB',p:[0,0]},
+  {q:-2,r:0,name:'WebAssembly',n:1,p:[-1,0]},
+  {q:-2,r:1,name:'three.js',n:1,p:[-1,0]},
+];
+function hexPts(cx,cy,r){return [...Array(6)].map((_,k)=>{const a=(60*k-90)*Math.PI/180;return `${cx+r*Math.cos(a)},${cy+r*Math.sin(a)}`}).join(' ')}
+function hexTree(p,cx,cy,R0,sel,hover){
+  const at=(q,r)=>[cx+Math.sqrt(3)*R0*(q+r/2),cy+1.5*R0*r];const key=(q,r)=>q+','+r;
+  const selH=HEX.find(h=>h.name===sel);const path=new Set(['0,0']);if(selH){path.add(key(selH.q,selH.r));if(selH.p)path.add(key(...selH.p))}
+  const dim=h=>!sel||path.has(key(h.q,h.r))?1:.32;
+  // empty sockets around the edge, for the honeycomb feel
+  for(let q=-3;q<=3;q++)for(let r=-3;r<=3;r++){if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))>3||HEX.some(h=>h.q===q&&h.r===r))continue;const [x,y]=at(q,r);
+    el('polygon',{points:hexPts(x,y,R0-5),fill:'none',stroke:'#fff','stroke-opacity':.11,'stroke-width':1.4,'stroke-dasharray':'5 7'},p)}
+  const pos={};
+  HEX.forEach(h=>{let [x,y]=at(h.q,h.r);const on=h.name===sel,hv=h.name===hover,d=dim(h);if(on||hv)y-=7;pos[h.name]=[x,y];
+    const fa=h.core?.34:.06+Math.min(h.n,5)*.05;
+    if(on||hv)el('polygon',{points:hexPts(x,y+12,R0-5),fill:'#000','fill-opacity':.45},p);
+    el('polygon',{points:hexPts(x,y,R0-5),fill:'#141c30','fill-opacity':.95,stroke:'none'},p);
+    el('polygon',{points:hexPts(x,y,R0-5),fill:C.accent,'fill-opacity':(on?.5:fa)*d,stroke:C.accent,'stroke-opacity':(on||hv?1:h.core?.9:.45)*d,'stroke-width':on||hv?2.5:1.5,'stroke-linejoin':'round',filter:on||hv||h.core?'url(#glow)':''},p);
+    if(h.dom)T(p,h.dom,x,y-R0*.56,{size:11,wt:800,c:on?'#fff':C.accent,ls:14,a:d,anchor:'middle'});
+    const words=h.name.split(' ');const two=!h.core&&words.length>1&&h.name.length>9;const sz=h.core?19:15,oy=h.dom?6:0;
+    if(two){const mid=Math.ceil(words.length/2);T(p,words.slice(0,mid).join(' '),x,y-9+oy,{size:sz,wt:700,a:d,anchor:'middle'});T(p,words.slice(mid).join(' '),x,y+10+oy,{size:sz,wt:700,a:d,anchor:'middle'})}
+    else T(p,h.name,x,h.core?y-8:y+oy,{size:sz,wt:800,a:d,anchor:'middle',ls:h.core?4:0});
+    T(p,h.core?'15 of 18 projects':'×'+h.n,x,h.core?y+16:y+R0*.56,{size:h.core?12:13,wt:800,c:h.core?C.muted:C.accent,a:(h.core?.75:.9)*d,anchor:'middle'})});
+  // glowing sockets on the shared edges, parent to child
+  HEX.filter(h=>h.p).forEach(h=>{const [x1,y1]=at(h.q,h.r),[x2,y2]=at(...h.p);const lit=sel&&path.has(key(h.q,h.r))&&path.has(key(...h.p));
+    E(p,(x1+x2)/2,(y1+y2)/2,lit?13:8,{fill:lit?'#fff':C.accent,fa:sel&&!lit?.25:.9,glow:lit?2:1})});
+  return pos}
+{const {s,p}=screen('D1');stars(p,23,70);
+  T(p,'Every skill is a hex. Point at one to see where I used it.',48,122,{size:15,c:C.muted,a:.6});
+  const pos=hexTree(p,700,470,80,null,'MediaPipe');const [hx,hy]=pos['MediaPipe'];L(p,hx+40,hy,hx+215,hy,{a:.6,w:2,dash:'4 6'});
+  R(p,hx+215,hy-40,236,80,{fill:'#0c1220',fa:.92,stroke:C.accent,sa:.6,r:14});
+  T(p,'MEDIAPIPE  ·  2 PROJECTS',hx+233,hy-16,{size:11,wt:800,c:C.accent,ls:10});
+  T(p,'Hole in the Wall, Motion Copy',hx+233,hy+10,{size:14,wt:600,a:.9});T(p,'Click to open',hx+233,hy+30,{size:12,a:.5});
+  controller(s,80+hx+14,70+hy+14);
+  note(s,'D · HEX SKILL TREE  —  default (hover)','A honeycomb skill tree. Unity · C# is the core hex, six branches grow out of it, and glowing sockets on the shared edges show what grew from what. Brighter hexes are used in more projects (the ×n). Dashed empty cells finish the honeycomb. On hover a hex lifts toward you in stereo and a small tooltip names its projects. Hexes flip in ring by ring from the core when the panel opens.');}
+{const {s,p}=screen('D2');stars(p,29,70);
+  const pos=hexTree(p,420,470,74,'Meta Quest',null);const x0=880,y0=118;card(p,x0,y0,512,566);
+  T(p,'XR BRANCH',x0+32,y0+40,{size:12,wt:700,c:C.accent,ls:16});T(p,'META QUEST',x0+32,y0+78,{size:36,wt:800,ls:4});
+  wrap(p,'Standalone VR and mixed reality, built in Unity.',x0+32,y0+124,440,{size:17,c:C.muted,a:.85});
+  T(p,'USED IN 5 PROJECTS',x0+32,y0+176,{size:12,wt:700,c:C.accent,ls:16});
+  const [sx,sy]=pos['Meta Quest'];
+  USES['Meta Quest'].forEach((nm,i)=>{const y=y0+200+i*68,hov=i===1;
+    L(p,sx+52,sy,x0+24,y+29,{curve:[sx+300,sy,x0-160,y+29],a:hov?.85:.35,w:hov?2.5:1.4,glow:1});projRow(p,x0+24,y,464,nm,i,hov)});
+  controller(s,80+x0+320,70+y0+297);
+  note(s,'D · HEX SKILL TREE  —  skill selected','Clicking a hex lifts it, lights its path back to the core and dims the rest. The honeycomb slides left and a card lists the projects that use it, joined by threads. Each project opens with a ‹ Skills pill and returns to the same hex.');}
+
+/* ---------- E: RPG talent tree ---------- */
+const BRANCHES=[
+  ['XR',[['QST','Meta Quest',5],['MR','Mixed reality',1],['HND','Hand tracking',1]]],
+  ['NETWORK',[['NET','Multiplayer',2],['RLY','Relay server',1]]],
+  ['VISION',[['MP','MediaPipe',2],['POSE','Pose tracking',2]]],
+  ['HARDWARE',[['8266','ESP8266',1],['SRV','Servo control',1],['3D','3D printing',1]]],
+  ['ENGINES',[['AI','Chess AI',3],['C#','C# / .NET',1],['GL','C++ / OpenGL',1]]],
+  ['WEB',[['WEB','WebGL',1],['WASM','WebAssembly',1],['JS','three.js',1]]],
+];
+if(false){const {s,p}=screen('E1');const hov='Multiplayer';
+  T(p,'Every node is unlocked by a real project.',48,122,{size:15,c:C.muted,a:.6});
+  const colX=i=>150+i*150,tierY=t=>588-t*138,rootX=525,rootY=742,busY=664;let hp=null;
+  // trunk and bus
+  L(p,rootX,rootY-30,rootX,busY,{w:3,a:.8});L(p,colX(0),busY,colX(5),busY,{w:3,a:.6});
+  BRANCHES.forEach(([b,nodes],i)=>{const x=colX(i);L(p,x,busY,x,tierY(0)+34,{w:3,a:.55});
+    T(p,b,x,170,{size:12,wt:800,c:C.accent,ls:16,a:.9,anchor:'middle'});R(p,x-22,184,44,2,{fill:C.accent,fa:.5});
+    nodes.forEach(([code,nm,n],t)=>{const y=tierY(t),on=nm===hov;
+      if(t>0){L(p,x,tierY(t-1)-34,x,y+34,{w:3,a:.55});el('path',{d:`M${x-6} ${y+44} L${x} ${y+36} L${x+6} ${y+44}`,fill:'none',stroke:C.accent,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'},p)}
+      R(p,x-34,y-34,68,68,{fill:'#141c30',r:14});
+      R(p,x-34,y-34,68,68,{fill:C.accent,fa:on?.45:.08+Math.min(n,5)*.04,stroke:on?'#fff':C.accent,sa:on?1:.75,sw:on?3:2,r:14,glow:on});
+      R(p,x-28,y-28,56,56,{stroke:C.accent,sa:.25,r:10});
+      T(p,code,x,y,{size:code.length>3?13:17,wt:800,c:on?'#fff':C.accent,ls:4,anchor:'middle'});
+      E(p,x+30,y+30,22,{fill:'#0c1220',stroke:C.accent,sw:1.5});T(p,String(n),x+30,y+31,{size:11,wt:800,anchor:'middle'});
+      T(p,nm,x,y+52,{size:13,wt:600,a:on?1:.75,anchor:'middle'});if(on)hp=[x,y]})});
+  // root
+  R(p,rootX-110,rootY-30,220,60,{fill:C.accent,fa:.25,stroke:C.accent,sw:2,r:30,glow:1});
+  T(p,'UNITY · C#',rootX,rootY-5,{size:18,wt:800,ls:6,anchor:'middle'});T(p,'root · 15 of 18 projects',rootX,rootY+15,{size:11,c:C.muted,a:.75,anchor:'middle'});
+  // points counter, game style
+  R(p,1176,108,216,40,{fill:'#fff',fa:.05,stroke:'#fff',sa:.12,r:20});T(p,'18',1200,129,{size:16,wt:800,c:C.accent,anchor:'middle'});T(p,'projects · 17 skills',1218,129,{size:13,wt:600,a:.75});
+  // tooltip
+  const x0=1000,y0=232;L(p,hp[0]+36,hp[1],x0,y0+40,{a:.6,w:2,dash:'4 6'});
+  R(p,x0,y0,392,388,{fill:'#0a0f1c',fa:.95,stroke:C.accent,sa:.7,sw:1.5,r:16,glow:1});
+  T(p,'NETWORK BRANCH  ·  TIER 1',x0+24,y0+34,{size:11,wt:800,c:C.accent,ls:12});
+  T(p,'MULTIPLAYER',x0+24,y0+72,{size:30,wt:800,ls:4});
+  wrap(p,'Online games for several players, on Quest and in the browser.',x0+24,y0+112,344,{size:16,c:C.muted,a:.85});
+  R(p,x0+24,y0+160,344,1,{fill:'#fff',fa:.12});
+  T(p,'UNLOCKED BY',x0+24,y0+186,{size:11,wt:800,c:C.accent,ls:14});
+  USES['Multiplayer'].forEach((nm,i)=>projRow(p,x0+18,y0+204+i*66,356,nm,i,i===0));
+  T(p,'Leads to: Relay server',x0+24,y0+356,{size:13,a:.55});
+  controller(s,80+x0+250,70+y0+233);
+  note(s,'E · TALENT TREE  —  RPG style','A classic game talent tree. Unity · C# is the root, the trunk splits into six branches, and each branch climbs in tiers with arrows. Square talent icons carry a badge with the number of projects that use them. Hovering a talent opens a game-style tooltip: its branch and tier, one line, the projects that "unlocked" it (clickable) and what it leads to. The tree grows upward from the root when the panel opens.');}
+</script>
+</body>
+</html>
