@@ -1,11 +1,13 @@
-// The "About & Experience" panel: a timeline drawn as one line. The middle line is education; when
+// The "Experience" panel: a timeline drawn as one line. The middle line is education; when
 // something ran at the same time, the line splits off into a lane above or below and merges back when
 // it ended. Something still going on (the degree, the current job) runs on to the NOW point.
 //
 // Keep the list in the order the logos sit on the line (Left / Right and Tab follow it).
 // Positions are not to scale: `t` runs 0 (left / top) to 1 (NOW), chosen so labels never collide.
 // `lane` is 0 for the main line, 1 for the lane above (right on a phone), -1 for the lane below (left).
-// A branch is { from, to }: where it leaves the main line and where it rejoins it (to: 1 = at NOW).
+// A branch is { from, to }: where it leaves the main line and where it rejoins it. `to: 1` means it is
+// still going on: it never rejoins, but runs along its lane to its own NOW point. A branch's logo is
+// placed in the middle of its lane by the code (vr-scene.js `entryT`), so its `t` is only a note.
 //
 // `card` is what shows when the entry is chosen: `kicker` (small, over the title), `title`, `org`,
 // `bullets` and `projects` (ids from project-data.js; each becomes a button that opens that project,
@@ -94,7 +96,7 @@ export const EXPERIENCE = [
     id: 'youth-buzz',
     name: 'Youth Buzz',
     years: 'Jun 2025 – Mar 2026',
-    t: 0.68,
+    t: 0.6875,
     lane: 1,
     branch: { from: 0.6, to: 0.775 },
     logo: { image: '/img/experience/youth-buzz.png' },
@@ -113,9 +115,9 @@ export const EXPERIENCE = [
     id: 'vyuxr',
     name: 'VyuXR',
     years: 'Since Nov 2026',
-    t: 0.9,
+    t: 0.93,
     lane: 1,
-    branch: { from: 0.82, to: 1 },
+    branch: { from: 0.8, to: 1 }, // still going on: runs to its own NOW point
     logo: { image: '/img/experience/vyuxr.webp', cover: true },
     card: {
       kicker: 'Now · Since Nov 2026',

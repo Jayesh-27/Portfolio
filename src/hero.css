@@ -124,6 +124,8 @@ body { touch-action: pan-x pinch-zoom; }
 .vr-menu:not(.vr-menu-flat) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+/* Contact's message fields live there too: 16px so phones don't zoom in on focus, and selectable text. */
+.vr-menu .vr-field { font-size: 16px; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 .vr-menu.vr-menu-flat {
   position: absolute; translate: 0 -50%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.1em;
   padding: 1.2em; border-radius: 1.6em; background: #0c101ccc; border: 1px solid #ffffff38;

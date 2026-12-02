@@ -3,6 +3,7 @@ import { createMenuFallback } from './vr-menu-fallback.js';
 import { createProjectPage } from './project-page.js';
 import { isZoomPanel, ZOOM_PANELS } from './project-lists.js';
 import { RESUME_PDF } from './resume-data.js';
+import { CONTACT } from './contact-data.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -273,6 +274,8 @@ export function setupHeadsetView(introFinished) {
   document.addEventListener('portfolio:menu-select', event => {
     // Without the 3D panel there is nothing to zoom into for the resume: open the PDF itself.
     if (event.detail?.id === 'resume' && !vr) window.open(RESUME_PDF, '_blank', 'noopener');
+    // Nor for Contact: open the visitor's mail app with my address instead.
+    else if (event.detail?.id === 'contact' && !vr) location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent('Hello from your portfolio')}`;
     else if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
     else if (event.detail?.id === 'back') closeProject();
   });
@@ -324,12 +327,19 @@ export function setupHeadsetView(introFinished) {
       : null;
   }, { passive: true });
 
-  addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+  addEventListener('touchcancel', () => {
+    touchStart = null;
+    delete root.dataset.vrGrab;
+  }, { passive: true });
 
   addEventListener('touchend', event => {
     const end = event.changedTouches[0];
     const start = touchStart;
     touchStart = null;
+    // A finger that grabbed the resume page was scrolling it, not flicking out (vr-scene sets the flag;
+    // pointerup runs before touchend, so it is cleared here).
+    const grabbed = Boolean(root.dataset.vrGrab);
+    delete root.dataset.vrGrab;
     if (!start || end.identifier !== start.identifier) return;
     const dx = start.clientX - end.clientX;
     const dy = start.clientY - end.clientY;
@@ -337,7 +347,7 @@ export function setupHeadsetView(introFinished) {
       // Inside the headset a press-and-drag aims the controller, so only a quick downward flick leaves.
       const elapsed = Math.max(1, event.timeStamp - start.time);
       const flick = dy < -70 && Math.abs(dy) > Math.abs(dx) * 1.5 && elapsed < 220 && -dy / elapsed > 0.6;
-      if (flick && !root.dataset.vrAiming) exit();
+      if (flick && !root.dataset.vrAiming && !grabbed) exit();
       return;
     }
     if (Math.abs(dy) < 12 || Math.abs(dy) <= Math.abs(dx)) return;
@@ -345,6 +355,14 @@ export function setupHeadsetView(introFinished) {
   }, { passive: true });
 
   addEventListener('keydown', event => {
+    // Typing in Contact's message fields: keys are words, not navigation. Escape leaves the field first.
+    if (event.target instanceof HTMLElement && event.target.matches('textarea, input')) {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        view.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     // On the resume, Up / Down scroll the sheet first (Up at its top still goes back).
     if (scene === 'projects' && ['ArrowDown', 'PageDown', 'ArrowUp', 'PageUp'].includes(event.key)) {

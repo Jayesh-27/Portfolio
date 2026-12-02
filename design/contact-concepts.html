@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contact panel: concepts</title>
+<style>
+  :root{--acc:#8fb4ff;--ink:#eef3ff;--muted:#a7b3cc;--card:#141c30}
+  *{box-sizing:border-box}
+  body{margin:0;background:#05070d;color:var(--ink);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+  main{max-width:1720px;margin:0 auto;padding:32px 24px 80px}
+  h1{font-size:28px;letter-spacing:.12em;margin:0 0 6px}
+  p.lead{color:var(--muted);margin:0 0 36px;max-width:980px;line-height:1.5}
+  section{display:flex;gap:40px;align-items:flex-start;margin:0 0 70px}
+  .notes{width:440px;flex:none}
+  .notes .k{color:var(--acc);font-weight:800;letter-spacing:.2em;font-size:13px}
+  .notes h2{font-size:30px;margin:6px 0 12px}
+  .notes p{color:var(--muted);line-height:1.55;margin:0 0 18px;font-size:15px}
+  .notes h3{color:var(--acc);font-size:11px;letter-spacing:.16em;margin:22px 0 6px}
+  .notes .t{color:var(--ink);opacity:.9;font-size:14px;line-height:1.55;margin:0}
+  .replay{margin-top:22px;background:none;border:1px solid rgba(255,255,255,.3);color:var(--ink);border-radius:20px;padding:8px 16px;font:600 13px inherit;cursor:pointer}
+  .replay:hover{border-color:var(--acc);color:#fff}
+
+  /* lens + glass panel */
+  .lens{position:relative;width:1160px;height:680px;flex:none;border-radius:18px;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 30%,#1c2a52 0%,#0a1022 45%,#05070d 100%)}
+  .glass{position:absolute;inset:30px;border-radius:26px;background:rgba(20,28,48,.84);border:1px solid rgba(255,255,255,.14)}
+  .hdr{position:absolute;left:60px;right:60px;top:56px;height:48px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;gap:20px;align-items:flex-start}
+  .pill{border:1px solid rgba(255,255,255,.35);border-radius:16px;padding:7px 16px;font-size:14px;font-weight:500}
+  .ttl{font-weight:800;letter-spacing:.22em;font-size:14px;padding-top:8px}
+  .who{margin-left:auto;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.18em;padding-top:9px}
+  .ray{position:absolute;inset:0;pointer-events:none;z-index:50}
+  .ctrl{position:absolute;right:18px;bottom:-60px;width:58px;height:150px;border-radius:29px;background:linear-gradient(160deg,#3a3f4a,#1c1f26);transform:rotate(-38deg);z-index:51;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+  .ctrl:before{content:"";position:absolute;left:-14px;top:-52px;width:86px;height:86px;border-radius:50%;border:9px solid #444a56;box-sizing:border-box}
+  .lbl{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--acc)}
+  .btn{position:absolute;display:block;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.16);
+    padding:13px 20px;color:var(--ink);text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+  .btn .a{font-size:17px;font-weight:500;margin-top:5px}
+  .btn .ar{position:absolute;right:20px;top:22px;font-size:18px;opacity:.8}
+  .btn:hover{background:rgba(143,180,255,.14);border-color:var(--acc);box-shadow:0 0 18px rgba(143,180,255,.35)}
+  .toast{position:absolute;padding:9px 18px;border-radius:19px;background:rgba(143,180,255,.2);border:1px solid rgba(143,180,255,.6);
+    box-shadow:0 0 16px rgba(143,180,255,.5);font-weight:600;font-size:14px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none}
+  .toast.on{opacity:1;transform:none}
+  .hint{position:absolute;color:var(--muted);font-size:13px}
+
+  /* shared entrance */
+  @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .play .in{animation:up .45s cubic-bezier(.2,.8,.2,1) both}
+
+  /* ---------- A: holo card ---------- */
+  #A .stage{position:absolute;left:90px;top:160px;width:520px;height:320px;perspective:1100px}
+  #A .tilt{width:500px;height:290px;transform-style:preserve-3d;transition:transform .12s ease-out}
+  #A .flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.3,.5,1);cursor:pointer}
+  #A .flip.back{transform:rotateY(180deg)}
+  #A .face{position:absolute;inset:0;border-radius:22px;backface-visibility:hidden;overflow:hidden;border:1px solid rgba(143,180,255,.6);
+    box-shadow:0 0 40px rgba(143,180,255,.3);background:linear-gradient(135deg,#304c8f,#121a30)}
+  #A .face:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 10px)}
+  #A .shine{position:absolute;inset:-40%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.16) 50%,transparent 60%);transform:translateX(var(--sx,0))}
+  #A .mono{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;border:2px solid var(--acc);color:var(--acc);font-weight:800;display:grid;place-items:center}
+  #A .nm{position:absolute;left:30px;top:104px;font-size:32px;font-weight:800;letter-spacing:.04em}
+  #A .rl{position:absolute;left:30px;top:150px;font-size:15px;color:#c9d6ff}
+  #A .loc{position:absolute;left:30px;bottom:30px;font-size:13px;color:var(--muted)}
+  #A .fl{position:absolute;right:28px;bottom:30px;font-size:13px;font-weight:700;color:var(--acc)}
+  #A .backf{transform:rotateY(180deg);display:grid;place-items:center;background:linear-gradient(135deg,#1d2a4a,#0f1628)}
+  #A .backf canvas{background:#fff;border-radius:12px;padding:10px}
+  #A .backf .cap{position:absolute;bottom:18px;font-size:12px;color:var(--muted)}
+  @keyframes rise{0%{opacity:0;transform:translateY(160px) rotateX(86deg)}55%{opacity:1;transform:translateY(0) rotateX(86deg)}100%{transform:none}}
+  #A.play .tiltwrap{animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+
+  /* ---------- B: orbit ---------- */
+  #B .big{position:absolute;left:72px;top:136px;font-size:40px;font-weight:800}
+  #B .sub{position:absolute;left:74px;top:192px;color:var(--muted);font-size:15px}
+  #B svg.orb{position:absolute;inset:0}
+  #B .core{position:absolute;left:598px;top:333px;width:104px;height:104px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:24px;
+    background:linear-gradient(135deg,#3a5cb0,#1a2748);border:2px solid var(--acc);box-shadow:0 0 30px rgba(143,180,255,.5);z-index:5}
+  #B .rip{position:absolute;left:650px;top:385px;width:104px;height:104px;margin:-52px;border-radius:50%;border:1px solid var(--acc);opacity:0;animation:rip 3.6s ease-out infinite}
+  #B .rip:nth-of-type(2){animation-delay:1.2s}#B .rip:nth-of-type(3){animation-delay:2.4s}
+  @keyframes rip{0%{transform:scale(1);opacity:.55}100%{transform:scale(3.4);opacity:0}}
+  #B .pl{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:var(--acc);
+    background:#18213a;border:1.5px solid rgba(143,180,255,.55);cursor:pointer;transition:background .15s,box-shadow .15s,border-color .15s;text-decoration:none}
+  #B .pl span{position:absolute;top:72px;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap}
+  #B .pl.lit{background:#2c4a9a;color:#fff;border-color:#fff;box-shadow:0 0 28px rgba(143,180,255,.75)}
+  #B .chip{position:absolute;left:72px;top:470px;min-width:330px;padding:13px 18px;border-radius:14px;background:#0f1730;border:1px solid rgba(143,180,255,.6);
+    box-shadow:0 0 18px rgba(143,180,255,.35);opacity:0;transition:opacity .2s}
+  #B .chip.on{opacity:1}
+  #B .chip .a{font-size:16px;font-weight:500;margin-top:4px}
+  #B.play .pl{animation:pop .4s cubic-bezier(.3,1.6,.5,1) both}
+  @keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+  #B.play .orbit{animation:draw 1.1s .2s cubic-bezier(.4,0,.2,1) both}
+  @keyframes draw{from{stroke-dashoffset:1500}to{stroke-dashoffset:0}}
+
+  /* ---------- C: take it with you ---------- */
+  #C .phone{position:absolute;left:120px;top:135px;width:250px;height:470px;border-radius:38px;background:#0b1120;border:2px solid rgba(255,255,255,.3);overflow:hidden}
+  #C .phone:before{content:"";position:absolute;left:85px;top:14px;width:80px;height:16px;border-radius:8px;background:#000}
+  #C .phone .lbl{position:absolute;left:0;right:0;top:64px;text-align:center}
+  #C .qr{position:absolute;left:20px;top:104px;width:210px;height:210px;border-radius:14px;background:#fff;padding:12px}
+  #C .scan{position:absolute;left:12px;right:12px;top:104px;height:3px;background:var(--acc);box-shadow:0 0 18px 3px rgba(143,180,255,.9);animation:scan 3.2s 1.2s ease-in-out infinite}
+  #C .scan:after{content:"";position:absolute;left:0;right:0;bottom:3px;height:70px;background:linear-gradient(transparent,rgba(143,180,255,.18))}
+  @keyframes scan{0%,100%{top:104px}50%{top:312px}}
+  #C .phone .cap{position:absolute;left:0;right:0;top:340px;text-align:center;font-size:14px;font-weight:500}
+  #C .phone .cap small{display:block;color:var(--muted);font-weight:400;margin-top:6px;font-size:12px}
+  #C.play .phone{animation:phone .6s cubic-bezier(.3,1.35,.5,1) both}
+  @keyframes phone{from{transform:translateY(520px)}to{transform:none}}
+  #C h4{position:absolute;left:450px;top:140px;margin:0;font-size:38px;line-height:1.15;font-weight:800}
+  #C .sub{position:absolute;left:452px;top:248px;color:var(--muted);font-size:16px;width:500px}
+  #C .solid{position:absolute;border-radius:23px;padding:13px 22px;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none;transition:box-shadow .15s}
+  #C .solid.p{background:var(--acc);color:#0f1a33}
+  #C .solid.o{border:1px solid rgba(255,255,255,.35);color:var(--ink)}
+  #C .solid:hover{box-shadow:0 0 18px rgba(143,180,255,.6)}
+
+  /* ---------- D: keycaps ---------- */
+  #D .msg{position:absolute;left:70px;top:130px;width:1020px;height:96px;border-radius:18px;background:#0a1022;border:1px solid rgba(255,255,255,.12);padding:16px 26px}
+  #D .msg .txt{font-size:26px;font-weight:500;margin-top:8px}
+  #D .cur{display:inline-block;width:3px;height:28px;background:var(--acc);vertical-align:-4px;margin-left:3px;box-shadow:0 0 10px var(--acc);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  #D .key{position:absolute;top:268px;width:180px;height:187px;cursor:pointer;text-decoration:none;color:var(--ink)}
+  #D .key .bed{position:absolute;left:0;right:0;bottom:0;height:175px;border-radius:22px;background:#070b16}
+  #D .key .cap{position:absolute;left:0;right:0;top:0;height:175px;border-radius:22px;background:linear-gradient(160deg,#26314f,#161e33);
+    border:1px solid rgba(143,180,255,.3);padding:22px;transition:transform .08s,box-shadow .15s,border-color .15s,background .15s}
+  #D .key:hover .cap{border-color:var(--acc);box-shadow:0 0 22px rgba(143,180,255,.45)}
+  #D .key:active .cap,#D .key.down .cap{transform:translateY(10px);background:linear-gradient(160deg,#3a5cb0,#1d2a4a);border-color:#fff;box-shadow:0 0 30px rgba(143,180,255,.7)}
+  #D .g{font-size:40px;font-weight:800;color:var(--acc)}
+  #D .key:active .g{color:#fff}
+  #D .n{position:absolute;left:22px;top:108px;font-size:17px;font-weight:700}
+  #D .ad{position:absolute;left:22px;top:134px;font-size:12px;color:var(--muted)}
+  #D.play .key{animation:drop .5s cubic-bezier(.3,1.5,.5,1) both}
+  @keyframes drop{from{opacity:0;transform:translateY(-170px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>CONTACT PANEL: CONCEPTS</h1>
+  <p class="lead">Four ideas for the Contact button, inside the right lens at the same zoom as Projects. They are live: move the mouse (the controller ray follows),
+    hover, click. <b>Replay</b> runs the entrance again. Links are real (LinkedIn, GitHub, the resume PDF, email copy). The QR codes are placeholders.</p>
+
+  <!-- A -->
+  <section>
+    <div class="lens" id="A">
+      <div class="glass"></div>
+      <div class="hdr"><span class="pill">‹&nbsp; Menu</span><span class="ttl">CONTACT</span><span class="who">JAYESH FATNANI</span></div>
+      <div class="stage"><div class="tiltwrap"><div class="tilt"><div class="flip">
+        <div class="face"><div class="shine"></div><div class="mono">JF</div><div class="nm">JAYESH FATNANI</div>
+          <div class="rl">XR Developer &nbsp;·&nbsp; Unity &nbsp;·&nbsp; Mixed reality</div><div class="loc">Mumbai, India</div><div class="fl">↻ flip</div></div>
+        <div class="face backf"><canvas class="qrc" width="168" height="168"></canvas><div class="cap">Scan for my links (placeholder code)</div></div>
+      </div></div></div></div>
+      <div class="hint" style="left:100px;top:520px">Point at the card to tilt it. Click it to flip it to a QR code.</div>
+      <a class="btn in" style="left:680px;top:150px;width:400px;animation-delay:.55s" href="https://linkedin.com/in/jayesh27" target="_blank"><div class="lbl">LINKEDIN</div><div class="a">linkedin.com/in/jayesh27</div><span class="ar">↗</span></a>
+      <a class="btn in" style="left:680px;top:232px;width:400px;animation-delay:.65s" href="https://github.com/jayesh-27" target="_blank"><div class="lbl">GITHUB</div><div class="a">github.com/jayesh-27</div><span class="ar">↗</span></a>
+      <a class="btn in copy" style="left:680px;top:314px;width:400px;animation-delay:.75s"><div class="lbl">EMAIL</div><div class="a">jayeshgfatnani27@gmail.com</div><span class="ar">⧉</span></a>
+      <div class="toast" style="left:680px;top:404px">✓&nbsp; Email copied</div>
+    </div>
+    <div class="notes"><div class="k">A</div><h2>Holo business card</h2>
+      <p>A glowing card rises out of the panel and tilts toward wherever the controller points, like a trading card in your hand. The links sit beside it as the same buttons the project pages use.</p>
+      <h3>MOTION</h3><p class="t">The card rises edge-on from the bottom and turns to face you (800 ms). The three buttons slide in one after another. Pointing tilts it a few degrees with a moving shine. Clicking flips it (600 ms, slight overshoot) to a QR code.</p>
+      <h3>WHY IT WORKS IN A HEADSET</h3><p class="t">Copy email instead of reading an address in VR, and the back carries a QR code for a phone.</p>
+      <h3>BUILT FROM</h3><p class="t">ZOOM_PANELS.contact on the wide panel. The card is a real 3D plane, so tilt and flip are transforms (true depth in stereo), not repaints. Links reuse kind:'link' and openLink. Card textures made in warmUp.</p>
+      <button class="replay" data-for="A">Replay</button></div>
+  </section>
+
+  <!-- B -->
+  <section>
+    <div class="lens" id="B">
+      <div class="glass"></div>
+      <div class="hdr"><span class="pill">‹&nbsp; Menu</span><span class="ttl">CONTACT</span><span class="who">JAYESH FATNANI</span></div>
+      <div class="big in">Say hello.</div><div class="sub in" style="animation-delay:.1s">Point at a planet to see where it goes.</div>
+      <svg class="orb" viewBox="0 0 1160 680"><ellipse cx="650" cy="385" rx="330" ry="175" fill="none" stroke="#8fb4ff" stroke-opacity=".08"/>
+        <ellipse class="orbit" cx="650" cy="385" rx="300" ry="155" fill="none" stroke="#8fb4ff" stroke-opacity=".4" stroke-width="1.5" stroke-dasharray="1500" stroke-dashoffset="0"/>
+        <line class="thread" x1="650" y1="385" x2="650" y2="385" stroke="#8fb4ff" stroke-width="2.5" style="filter:drop-shadow(0 0 6px #8fb4ff)"/></svg>
+      <div class="rip"></div><div class="rip"></div><div class="rip"></div>
+      <div class="core">JF</div>
+      <a class="pl" data-l="LINKEDIN" data-a="linkedin.com/in/jayesh27" href="https://linkedin.com/in/jayesh27" target="_blank">in<span>LinkedIn</span></a>
+      <a class="pl" data-l="GITHUB" data-a="github.com/jayesh-27" href="https://github.com/jayesh-27" target="_blank">&lt;/&gt;<span>GitHub</span></a>
+      <a class="pl copy" data-l="EMAIL · CLICK TO COPY" data-a="jayeshgfatnani27@gmail.com">@<span>Email</span></a>
+      <a class="pl" data-l="RESUME" data-a="Read or download the PDF" href="/resume/Jayesh_Fatnani_Resume.pdf" target="_blank">CV<span>Resume</span></a>
+      <div class="chip"><div class="lbl"></div><div class="a"></div></div>
+      <div class="toast" style="left:72px;top:556px">✓&nbsp; Email copied</div>
+    </div>
+    <div class="notes"><div class="k">B</div><h2>Orbit</h2>
+      <p>My initials sit at the centre, and the four ways to reach me circle on a tilted ring. Pointing at one lights a thread from me to it, the same light the Skills threads use, and a chip shows the address.</p>
+      <h3>MOTION</h3><p class="t">Rings ripple out from the centre, the orbit draws round with the draw-in shader, and the planets pop in. The ring turns slowly, and nearer planets grow (real depth in stereo). Pointing stops the orbit and lights the thread at once.</p>
+      <h3>WHY IT WORKS IN A HEADSET</h3><p class="t">Big round targets are easy to hit with a ray, and the slow motion gives depth.</p>
+      <h3>BUILT FROM</h3><p class="t">The orbit line uses revealMaterial, like the Experience timeline. The planets are kind:'link' buttons that move each frame (positions only, no repaint). The Email planet copies with a toast.</p>
+      <button class="replay" data-for="B">Replay</button></div>
+  </section>
+
+  <!-- C -->
+  <section>
+    <div class="lens" id="C">
+      <div class="glass"></div>
+      <div class="hdr"><span class="pill">‹&nbsp; Menu</span><span class="ttl">CONTACT</span><span class="who">JAYESH FATNANI</span></div>
+      <div class="phone"><div class="lbl">SCAN WITH YOUR PHONE</div><canvas class="qr qrc" width="186" height="186"></canvas><div class="scan"></div>
+        <div class="cap">Opens my links<small>(placeholder code)</small></div></div>
+      <h4 class="in" style="animation-delay:.45s">Typing in a headset<br>is no fun.</h4>
+      <div class="sub in" style="animation-delay:.55s">Scan the code and my links are on your phone. Or pick one here.</div>
+      <a class="btn in" style="left:450px;top:310px;width:420px;animation-delay:.65s" href="https://linkedin.com/in/jayesh27" target="_blank"><div class="lbl">LINKEDIN</div><div class="a">linkedin.com/in/jayesh27</div><span class="ar">↗</span></a>
+      <a class="btn in" style="left:450px;top:392px;width:420px;animation-delay:.72s" href="https://github.com/jayesh-27" target="_blank"><div class="lbl">GITHUB</div><div class="a">github.com/jayesh-27</div><span class="ar">↗</span></a>
+      <a class="solid p in copy" style="left:450px;top:478px;animation-delay:.8s">⧉&nbsp; Copy email</a>
+      <a class="solid o in" style="left:640px;top:478px;animation-delay:.86s" href="/resume/Jayesh_Fatnani_Resume.pdf" target="_blank">Resume&nbsp; ↗</a>
+      <div class="toast" style="left:450px;top:540px">✓&nbsp; Email copied</div>
+    </div>
+    <div class="notes"><div class="k">C</div><h2>Take it with you</h2>
+      <p>The most practical idea for a headset. A phone floats up holding a QR code, and scanning it carries my links out of VR. The panel says so plainly, with a wink.</p>
+      <h3>MOTION</h3><p class="t">The phone slides up from below with a small overshoot (600 ms), then a scan line sweeps the code and keeps a slow idle sweep. The headline and buttons fade in after it.</p>
+      <h3>WHY IT WORKS IN A HEADSET</h3><p class="t">Nobody wants to read an address and type it later. Scan it, or use Copy email.</p>
+      <h3>BUILT FROM</h3><p class="t">The QR is a static image made once at build time on its own plane, so the phone can rise and bob without repainting. The scan line is a thin plane that moves. It needs a links page (or a vCard) for the code to point to.</p>
+      <button class="replay" data-for="C">Replay</button></div>
+  </section>
+
+  <!-- D -->
+  <section>
+    <div class="lens" id="D">
+      <div class="glass"></div>
+      <div class="hdr"><span class="pill">‹&nbsp; Menu</span><span class="ttl">CONTACT</span><span class="who">JAYESH FATNANI</span></div>
+      <div class="msg"><div class="lbl">NEW MESSAGE</div><div class="txt"><span class="typed"></span><span class="cur"></span></div></div>
+      <a class="key" style="left:100px;animation-delay:.05s" href="https://linkedin.com/in/jayesh27" target="_blank"><div class="bed"></div><div class="cap"><div class="g">in</div><div class="n">LinkedIn</div><div class="ad">linkedin.com/in/jayesh27</div></div></a>
+      <a class="key" style="left:305px;animation-delay:.13s" href="https://github.com/jayesh-27" target="_blank"><div class="bed"></div><div class="cap"><div class="g">&lt;/&gt;</div><div class="n">GitHub</div><div class="ad">github.com/jayesh-27</div></div></a>
+      <a class="key copy" style="left:510px;animation-delay:.21s"><div class="bed"></div><div class="cap"><div class="g">@</div><div class="n">Email</div><div class="ad">Click to copy</div></div></a>
+      <a class="key" style="left:715px;animation-delay:.29s" href="/resume/Jayesh_Fatnani_Resume.pdf" target="_blank"><div class="bed"></div><div class="cap"><div class="g">CV</div><div class="n">Resume</div><div class="ad">Read or download</div></div></a>
+      <div class="hint" style="left:100px;top:500px">Press a key with the trigger.</div>
+      <div class="toast" style="left:510px;top:494px">✓&nbsp; Email copied</div>
+    </div>
+    <div class="notes"><div class="k">D</div><h2>Keycaps</h2>
+      <p>A playful one. A message to me starts typing itself, and the ways to reach me are big keycaps you press with the controller trigger, so the click you feel matches the key going down.</p>
+      <h3>MOTION</h3><p class="t">The keycaps drop onto the keybed one after another, 80 ms apart, with a small bounce. The message types itself at about 30 letters a second. Pressing sinks the key in time with the controller's trigger animation.</p>
+      <h3>WHY IT WORKS IN A HEADSET</h3><p class="t">The trigger and the key move together, so it feels physical. Large targets, and no long addresses to read.</p>
+      <h3>BUILT FROM</h3><p class="t">Keycaps are four small 3D boxes (true depth), each a kind:'link' button. The typed line is one texture with a reveal, not a repaint per letter. The Email key copies the address.</p>
+      <button class="replay" data-for="D">Replay</button></div>
+  </section>
+</main>
+<script>
+const EMAIL='jayeshgfatnani27@gmail.com';
+// placeholder QR-like pattern
+document.querySelectorAll('canvas.qrc').forEach(cv=>{
+  const x=cv.getContext('2d'),n=25,c=cv.width/n;let s=11;const r=()=>{s=(s*9301+49297)%233280;return s/233280};
+  x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.fillStyle='#0f1626';
+  const f=(a,b)=>{x.fillRect(b*c,a*c,7*c,7*c);x.fillStyle='#fff';x.fillRect((b+1)*c,(a+1)*c,5*c,5*c);x.fillStyle='#0f1626';x.fillRect((b+2)*c,(a+2)*c,3*c,3*c)};
+  const inF=(i,j)=>[[0,0],[0,18],[18,0]].some(([a,b])=>i>=a-1&&i<a+8&&j>=b-1&&j<b+8);
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(!inF(i,j)&&r()<.46)x.fillRect(j*c,i*c,c,c);
+  [[0,0],[0,18],[18,0]].forEach(([a,b])=>f(a,b));
+});
+
+// controller ray follows the mouse in every lens
+document.querySelectorAll('.lens').forEach(l=>{
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','ray');svg.setAttribute('viewBox','0 0 1160 680');
+  svg.innerHTML='<line x1="1078" y1="590" x2="900" y2="420" stroke="#fff" stroke-opacity=".85" stroke-width="3" stroke-linecap="round" style="filter:drop-shadow(0 0 5px #8fb4ff)"/><circle r="6" cx="900" cy="420" fill="#fff" style="filter:drop-shadow(0 0 8px #8fb4ff)"/>';
+  l.appendChild(svg);const c=document.createElement('div');c.className='ctrl';l.appendChild(c);
+  const ln=svg.querySelector('line'),dot=svg.querySelector('circle');
+  l.addEventListener('mousemove',e=>{const b=l.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+    ln.setAttribute('x2',x);ln.setAttribute('y2',y);dot.setAttribute('cx',x);dot.setAttribute('cy',y);});
+});
+
+// copy email + toast
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',e=>{
+  e.preventDefault();navigator.clipboard?.writeText(EMAIL).catch(()=>{});
+  const t=b.closest('.lens').querySelector('.toast');t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1600);
+}));
+
+// A: tilt + flip
+{const A=document.getElementById('A'),tilt=A.querySelector('.tilt'),flip=A.querySelector('.flip'),shine=A.querySelector('.shine');
+ A.addEventListener('mousemove',e=>{const b=A.querySelector('.stage').getBoundingClientRect();
+   const nx=Math.max(-1,Math.min(1,(e.clientX-b.left-250)/500)),ny=Math.max(-1,Math.min(1,(e.clientY-b.top-145)/300));
+   tilt.style.transform=`rotateY(${nx*12}deg) rotateX(${-ny*9}deg)`;shine.style.setProperty('--sx',`${nx*30}%`);});
+ A.addEventListener('mouseleave',()=>{tilt.style.transform='';});
+ flip.addEventListener('click',()=>flip.classList.toggle('back'));}
+
+// B: orbit
+{const B=document.getElementById('B'),pls=[...B.querySelectorAll('.pl')],th=B.querySelector('.thread'),chip=B.querySelector('.chip');
+ let a=Math.PI,hover=null,last=performance.now();
+ pls.forEach(p=>{p.addEventListener('mouseenter',()=>{hover=p;p.classList.add('lit');chip.querySelector('.lbl').textContent=p.dataset.l;chip.querySelector('.a').textContent=p.dataset.a;chip.classList.add('on');});
+   p.addEventListener('mouseleave',()=>{hover=null;p.classList.remove('lit');chip.classList.remove('on');th.setAttribute('x2',650);th.setAttribute('y2',385);});});
+ function tick(t){const dt=t-last;last=t;if(!hover)a+=dt*0.00012;
+   pls.forEach((p,i)=>{const ang=a+i*Math.PI/2,x=650+300*Math.cos(ang),y=385+155*Math.sin(ang),d=(Math.sin(ang)+1)/2;
+     p.style.left=x+'px';p.style.top=y+'px';p.style.scale=(0.82+d*0.3).toFixed(3);p.style.zIndex=d>.5?6:4;p.style.opacity=(0.65+d*0.35).toFixed(2);
+     if(p===hover){th.setAttribute('x2',x);th.setAttribute('y2',y);}});
+   requestAnimationFrame(tick);}
+ requestAnimationFrame(tick);}
+
+// D: typing
+const MSG='Hi Jayesh, I saw your portfolio and ';
+function typeD(){const el=document.querySelector('#D .typed');el.textContent='';let i=0;clearInterval(typeD.h);
+  setTimeout(()=>{typeD.h=setInterval(()=>{el.textContent=MSG.slice(0,++i);if(i>=MSG.length)clearInterval(typeD.h);},33)},500);}
+
+// play / replay entrances
+function play(id){const l=document.getElementById(id);l.classList.remove('play');void l.offsetWidth;l.classList.add('play');if(id==='D')typeD();}
+document.querySelectorAll('.replay').forEach(b=>b.addEventListener('click',()=>play(b.dataset.for)));
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target.dataset.seen){e.target.dataset.seen=1;play(e.target.id);}}),{threshold:.4});
+document.querySelectorAll('.lens').forEach(l=>io.observe(l));
+</script>
+</body>
+</html>

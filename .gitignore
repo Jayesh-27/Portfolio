@@ -1,3 +1,8 @@
 /node_modules/
 /dist/
 /backups/
+
+# local secrets (see .env.example)
+.env
+.env.local
+.env.*.local
