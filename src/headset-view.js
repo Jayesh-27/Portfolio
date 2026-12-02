@@ -304,6 +304,8 @@ export function setupHeadsetView(introFinished) {
     // also leave the headset.
     if (wheelGestureHandled) return;
     wheelGestureHandled = true;
+    // In the Projects list or a project, scrolling turns pages; scrolling up on the first page steps back.
+    if (scene === 'projects' && vr?.scrollPage?.(event.deltaY > 0 ? 1 : -1)) return;
     if (event.deltaY > 0) enter();
     else exit();
   }, { passive: true });

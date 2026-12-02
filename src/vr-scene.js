@@ -547,19 +547,16 @@ function drawButton(ctx, w, h, item, hovered) {
     return;
   }
   if (kind === 'link') {
-    // The button itself is painted on the page; this only lights it up.
+    // The button itself is painted on the page; this only lights it up, exactly over its outline
+    // (same corners, no lift or scale, so the two never show as offset boxes).
     if (!hovered) return;
-    ctx.save();
-    ctx.shadowColor = 'rgba(120, 175, 255, 0.85)';
-    ctx.shadowBlur = h * 0.2;
-    roundedRect(ctx, 4, 4, w - 8, h - 8, (h - 8) * 0.2);
-    ctx.fillStyle = 'rgba(120, 160, 255, 0.22)';
+    const radius = w * (item.radius ?? 0.04);
+    roundedRect(ctx, 1.5, 1.5, w - 3, h - 3, radius);
+    ctx.fillStyle = 'rgba(120, 160, 255, 0.2)';
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(176, 208, 255, 0.95)';
     ctx.stroke();
-    ctx.restore();
     return;
   }
   const compact = kind === 'back';
@@ -962,7 +959,7 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
         ctx.textBaseline = 'middle';
         ctx.fillText('↗', x + boxWidth - padX - arrowWidth, y + boxHeight / 2);
         ctx.textBaseline = 'top';
-        pageBoxes.links.push({ x, y, w: boxWidth, h: boxHeight });
+        pageBoxes.links.push({ x, y, w: boxWidth, h: boxHeight, r: 0.014 * s });
       }
       y += boxHeight + 0.01 * s;
     }
@@ -1181,7 +1178,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const menuDefs = [...menu.querySelectorAll('button[data-id]')].map(button => ({ id: button.dataset.id, label: button.textContent.trim() }));
   const CONTENT = {
-    menu: { title: 'JAYESH FATNANI', subtitle: 'PORTFOLIO', items: menuDefs },
+    menu: { title: 'JAYESH FATNANI', subtitle: 'XR DEVELOPER', items: menuDefs },
   };
   for (const [id, list] of Object.entries(PROJECT_LISTS)) {
     CONTENT[id] = { title: list.title, subtitle: '', back: true, list: true, items: listCards(id) };
@@ -1572,6 +1569,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
         const h = box.h / unit;
         const x = left + (box.x + box.w / 2) / unit;
         const y = top - (box.y + box.h / 2) / unit;
+        item.radius = box.r / box.w;
+        item.flat = true;
         item.idle = make(false, 2, w, h);
         item.glow = make(true, 3, w, h);
         item.base = new Vector3(x, y, 0.009);
@@ -1695,6 +1694,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const end = new Vector3();
   const eyeViews = [[leftEye, 0], [rightEye, 1]];
   let inBridge = false;
+  // Which lens the mouse is steering (0 left, 1 right; -1 not chosen yet). It sticks while the
+  // mouse wanders over the nose or the other lens, so the controller never flips sides mid-move.
+  let aimLens = -1;
   // The Projects zoom: { u: 0..1 how far the right lens has grown, grow, rects: both lenses as they are now }.
   // Null while the headset is at rest. Supplied by project-page.js, which also zooms the artwork.
   let zoom = null;
@@ -1782,15 +1784,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
       aim.v = MathUtils.clamp(-(y - b.cy) / b.ry, -1.15, 1.15);
       return;
     }
-    const aRight = a.cx + a.rx;
-    const bLeft = b.cx - b.rx;
-    let u;
-    inBridge = x > aRight && x < bLeft;
-    if (x <= aRight) u = (x - a.cx) / a.rx;
-    else if (x < bLeft) u = 1 - 2 * ((x - aRight) / (bLeft - aRight));
-    else u = (x - b.cx) / b.rx;
-    aim.u = MathUtils.clamp(u, -1.15, 1.15);
-    aim.v = MathUtils.clamp(-(y - a.cy) / a.ry, -1.15, 1.15);
+    // First sighting: steer the lens nearest the pointer. After that, hand over to the other lens
+    // only near its far edge, where both lenses agree the controller points at that side, so the
+    // hand-over is seamless instead of swinging the controller to the opposite edge.
+    if (aimLens < 0) aimLens = Math.abs(x - a.cx) <= Math.abs(x - b.cx) ? 0 : 1;
+    else if (aimLens === 1 && x <= Math.max(a.cx - a.rx * 0.85, 4)) aimLens = 0;
+    else if (aimLens === 0 && x >= Math.min(b.cx + b.rx * 0.85, innerWidth - 4)) aimLens = 1;
+    const lens = aimLens ? b : a;
+    inBridge = Math.abs(x - lens.cx) > lens.rx;
+    aim.u = MathUtils.clamp((x - lens.cx) / lens.rx, -1.15, 1.15);
+    aim.v = MathUtils.clamp(-(y - lens.cy) / lens.ry, -1.15, 1.15);
   }
 
   function aimAtItem(item) {
@@ -2114,8 +2117,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const goal = hovered === item ? 1 : 0;
       item.hover += (goal - item.hover) * (1 - Math.exp(-dt * 16));
       const pressed = hovered === item ? pressValue : 0;
-      const lift = item.hover * 0.045 - pressed * 0.025;
-      const scale = 1 + item.hover * 0.045 - pressed * 0.05;
+      // A link lights up in place over its painted button; lifting or scaling it would show two boxes.
+      const lift = item.flat ? 0 : item.hover * 0.045 - pressed * 0.025;
+      const scale = item.flat ? 1 : 1 + item.hover * 0.045 - pressed * 0.05;
       for (const mesh of [item.idle, item.glow]) {
         mesh.position.set(item.base.x, item.base.y, item.base.z + lift);
         mesh.scale.setScalar(scale);
@@ -2291,6 +2295,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       pressValue = 0;
       inBridge = false;
+      aimLens = -1;
       aim.u = DEFAULT_AIM.u;
       aim.v = DEFAULT_AIM.v;
       aimMode = 'mouse';
@@ -2312,11 +2317,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       if (running) layoutScene();
     },
-    // Escape, scroll up and a downward flick call this first: inside a project it goes back to the list it
+    // Escape, scroll up (on a project's first page) and a downward flick call this first: inside a project it goes back to the list it
     // came from and returns true; anywhere else it does nothing and returns false.
     stepBack() {
       if (!running || stopping || !isProject(contentId)) return false;
       openContent(CONTENT[contentId].parent);
+      return true;
+    },
+    // A scroll inside a project or the Projects list turns its pages (down = next, up = previous).
+    // Returns false when it does nothing here: in the main menu, or scrolling up on the first page
+    // (from a project that steps back to the list, from the list it zooms back out).
+    scrollPage(step) {
+      if (!running || stopping || !isPaged() || !(isProject(contentId) || isList(contentId))) return false;
+      if (step < 0 && pageIndex === 0) return false;
+      turnPage(step);
       return true;
     },
     // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.

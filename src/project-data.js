@@ -56,8 +56,8 @@
 // - Cookie Gambit: github.com/Jayesh-27/Cookie-Gambit, all branches. Eating and the turn-away rotation are
 //   only on branch Dev1_AI, the Healing Potion only on Dev2. The 3D models are third-party. The local project (C:\Unity\UnityProjects\Cookie-Gambit, branch
 //   Dev1_AI) has no uncommitted script changes. Image: the owner's editor screenshot, cropped to the scene.
-//   The owner says the game is still in development (2026-12-01); the card no longer says WIP (his
-//   request, 2026-12-02), the page text still does.
+//   The owner says the game is still in development (2026-12-01), but at his request (2026-12-02) no
+//   project says "in progress" or "in development" anywhere.
 // - Brightness: github.com/Jayesh-27/Brightness (Assets/UDPSender.cs, SampleScene, ProjectSettings), 3
 //   commits, all his, and the owner's "Brightness_Control - Trim" video (clips muted, cut before its
 //   end logo). The ESP8266 side is not in any repo.
@@ -162,7 +162,6 @@ export const PROJECT_DETAILS = {
         heading: 'Where it started',
         lead: 'A clip from prototyping, when I was looking for a fun mechanic.',
         bullets: ['An early test room, hosted with a room code', 'The first version of the elephant'],
-        sections: [{ heading: 'Coming next', bullets: ['Grinder Hunt, a team hide-and-seek game'] }],
         image: PARTY + 'prototype.webp',
         video: CLIP + 'party-games/prototype.mp4',
         caption: 'An early prototype',
@@ -474,11 +473,11 @@ export const PROJECT_DETAILS = {
   'project-casual-pirate': {
     title: 'CASUAL PIRATE',
     card: { label: 'Casual Pirate', icon: 'slingshot' },
-    tags: ['Unity 6', 'In progress'],
+    tags: ['Unity 6'],
     pages: [
       {
         heading: 'Shooting from a raft',
-        lead: 'A casual pirate game in progress, in Unity 6. Fire a crossbow, slingshot and cannon at a castle wall.',
+        lead: 'A casual pirate game in Unity 6. Fire a crossbow, slingshot and cannon at a castle wall.',
         sections: [{ heading: 'Aiming', bullets: ['Hold and drag to aim, let go to fire', 'A dotted line shows the arc'] }],
         links: [source('Casual-Pirate')],
         image: CASUAL_PIRATE + 'common.webp',
@@ -487,7 +486,7 @@ export const PROJECT_DETAILS = {
       },
       {
         heading: 'Weapon tiers',
-        lead: 'Tiers run from common to mythic. Common and uncommon are built so far.',
+        lead: 'Tiers run from common to mythic. This build has common and uncommon.',
         sections: [
           {
             heading: 'Uncommon',
@@ -545,11 +544,11 @@ export const PROJECT_DETAILS = {
   'project-cookie-gambit': {
     title: 'COOKIE GAMBIT',
     card: { label: 'Cookie Gambit', icon: 'cookie' },
-    tags: ['Unity 6', 'Game jam', 'In development'],
+    tags: ['Unity 6', 'Game jam'],
     pages: [
       {
         heading: 'Poisoned cookies',
-        lead: 'A Unity 6 game, still in development, begun at Brackeys Game Jam 2025. Four players, a table of cookies.',
+        lead: 'A Unity 6 game, begun at Brackeys Game Jam 2025. Four players, a table of cookies.',
         sections: [
           {
             heading: 'Two phases',
@@ -561,17 +560,16 @@ export const PROJECT_DETAILS = {
         ],
         links: [source('Cookie-Gambit')],
         image: COOKIE_GAMBIT + 'table.webp',
-        caption: 'The table, cookies and a potion (work in progress)',
+        caption: 'The table, cookies and a potion',
       },
       {
         heading: 'Tools and health',
         sections: [
           { heading: 'Tools', bullets: ['A Cookie Inspector shows its type', 'Potions, and a tool to swap cookies'] },
           { heading: 'Health', bullets: ['Start with 4: poison -1, healing +1'] },
-          { heading: 'Still to build', bullets: ['Turns, game end and the other players'] },
         ],
         image: COOKIE_GAMBIT + 'table.webp',
-        caption: 'Work in progress',
+        caption: 'The table in the Unity editor',
       },
     ],
   },
