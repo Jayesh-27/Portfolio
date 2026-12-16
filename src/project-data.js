@@ -102,6 +102,14 @@ const source = (repo, text = `github.com/Jayesh-27/${repo}`) => ({
   url: `https://github.com/Jayesh-27/${repo}`,
 });
 
+// Shared by the homepage, project browser and VR gallery.
+const previewPages = { 'project-party-games': 1, 'project-fitverse': 2 };
+const fullFrame = new Set(['project-strangechess', 'project-casual-pirate', 'project-age-of-surviving']);
+export function projectPreview(id) {
+  const page = PROJECT_DETAILS[id].pages[previewPages[id] ?? 0];
+  return { image: page.image, contain: fullFrame.has(id) };
+}
+
 // Card order in the Projects list. The first six (the first list page) are the owner's top projects.
 export const PROJECT_ORDER = [
   'project-party-games',

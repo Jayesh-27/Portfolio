@@ -44,6 +44,7 @@ html { overscroll-behavior: none; }
   overflow: clip;
   border-bottom: 1px solid var(--line);
 }
+.identity { z-index: 2; }
 .identity h1 {
   margin-left: -.055em;
   font-size: min(9.6cqw, 38cqh);
@@ -84,7 +85,7 @@ html { overscroll-behavior: none; }
   translate: -50% -50%;
   rotate: var(--device-tilt);
 }
-.ready .hardware-group li { animation: device-float var(--float-duration) ease-in-out var(--float-delay) infinite; }
+.hardware-group li { animation: device-float var(--float-duration) ease-in-out var(--float-delay) infinite; }
 .hardware-quest-3  { --device-x: 51%; --device-y: 20%; --device-size: 11; --device-tilt: -20deg; --float-duration: 8s; --float-delay: -2s; }
 .hardware-quest-3s { --device-x: 54%; --device-y: 49%; --device-size: 8; --device-tilt: 14deg; --float-duration: 9s; --float-delay: -6s; }
 .hardware-quest-2  { --device-x: 49%; --device-y: 80%; --device-size: 8; --device-tilt: -12deg; --float-duration: 10s; --float-delay: -4s; }
@@ -104,31 +105,58 @@ html { overscroll-behavior: none; }
 .work-heading a { font-size: clamp(15px, 1.15vw, 19px); }
 .work-heading span, .enter-vr span { margin-left: .35em; font-size: 1.25em; line-height: .8; }
 .work-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: min(2.2vw, 36px); }
-.thumbnail { overflow: hidden; border-radius: 12px; background: #c9c5b9; }
+.thumbnail { position: relative; overflow: hidden; border-radius: 12px; background: #c9c5b9; }
 .thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thumbnail.full-frame::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: var(--screenshot) center / cover;
+  filter: blur(12px) brightness(.6);
+}
+.thumbnail.full-frame img { position: relative; object-fit: contain; }
 .featured .thumbnail { height: clamp(110px, min(20vh, 16vw), 275px); }
 .work h3 { font-size: clamp(19px, 1.6vw, 27px); letter-spacing: -.035em; margin: .55em 0 .18em; }
 .work h3 span { font-size: .9em; font-weight: 400; }
 .work p { font-size: clamp(14px, 1.18vw, 20px); color: var(--subtle); line-height: 1.35; }
 .work:hover h3 { color: var(--wine); }
 .hero .enter-vr {
+  position: relative;
   justify-self: center;
   touch-action: manipulation;
   margin: clamp(16px, 3vh, 48px) auto max(2.6vh, env(safe-area-inset-bottom), 14px);
   border-radius: 99px;
   padding: 0 1.4em;
   min-height: 44px;
-  border: 1px solid #30291660;
-  background: #fff9;
-  box-shadow: 0 3px 9px #281c1012;
+  border: 1px solid #821d2b80;
+  background: #fffcf5;
+  box-shadow: 0 3px 13px #821d2b24, 0 0 16px #f28a5833;
   font-size: clamp(15px, 1.15vw, 19px);
 }
-.hero .enter-vr:hover { background: var(--ink); color: var(--paper); }
+.hero .enter-vr:hover { background: var(--wine); color: white; }
+.enter-vr svg {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--wine);
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px #ed6f42aa);
+}
+.enter-vr rect:first-child { stroke-dasharray: 26 74; }
+.enter-vr rect:last-child { stroke: #ff884d; stroke-dasharray: 6 94; stroke-dashoffset: -20; }
+@keyframes trace-pill { to { stroke-dashoffset: -100; } }
 .featured [href="#project-fitverse"] img { object-position: center 25%; }
 .featured [href="#project-party-games"] img { object-position: center 35%; }
 @media (prefers-reduced-motion: no-preference) {
-  .thumbnail img { transition: transform .35s ease-out; }
-  .work:hover img, .work:focus-visible img { transform: scale(1.045); }
+  .hero .enter-vr rect { animation: trace-pill 3s linear infinite; }
+  .enter-vr rect:last-child { stroke-dashoffset: 0; animation-delay: -.6s; }
+  .thumbnail:not(.full-frame) img { transition: transform .35s ease-out; }
+  .work:is(:hover, :focus-visible) .thumbnail:not(.full-frame) img { transform: scale(1.045); }
 }
 @media (max-aspect-ratio: 1/1) {
   .hero { grid-template-rows: auto minmax(200px, 1fr) auto auto; }
@@ -165,13 +193,10 @@ html { overscroll-behavior: none; }
   .hardware-quest-3 { --device-x: 19%; --device-y: 21%; --device-size: 25; max-width: 33cqh; }
   .hardware-ray-ban { --device-x: 43%; --device-y: 15%; --device-size: 19; }
 }
-.reveal { visibility: hidden; opacity: 0; filter: blur(12px); transition: opacity .85s ease-out, filter .85s ease-out; }
-.ready .reveal { visibility: visible; opacity: 1; filter: blur(0); }
 .glass { position: fixed; top: 0; left: 0; z-index: 3; pointer-events: none; }
 .headset-active .glass { visibility: hidden; }
 .headset-view { background: #090e18; }
-.hardware-quest-3 > img { opacity: 0; }
-.hardware-quest-3.is-static > img { opacity: 1; }
+.hardware-quest-3.model-ready > img { opacity: 0; }
 .quest-model-idle {
   position: absolute;
   left: 50%;
@@ -223,8 +248,8 @@ html { overscroll-behavior: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .ready .portrait > .still { transition: none; }
-  .ready .hardware-group li { animation: none; }
+  .ready .portrait > .still { transition: none; }
+  .hardware-group li { animation: none; }
 }
 
 /* While Projects zooms, the real artwork is scaled (inline transform); the canvas above it is not, so it stays sharp. */

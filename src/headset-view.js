@@ -186,18 +186,17 @@ export function setupHeadsetView(introFinished) {
       if (scene === 'headset') showMenu();
     });
   rendererReady.then(renderer => {
-    if (!renderer) {
-      quest.classList.add('is-static');
-      return;
-    }
+    if (!renderer) return;
     renderer.canvas.setAttribute('aria-hidden', 'true');
     dockQuest(quest, renderer);
+    quest.classList.add('model-ready');
     new ResizeObserver(() => {
       if (scene === 'hero') dockQuest(quest, renderer);
     }).observe(quest);
   });
 
-  enterButton.addEventListener('click', enter);
+  // An explicit click during the portrait intro waits for its last frame.
+  enterButton.addEventListener('click', () => introFinished.then(enter));
   async function enter() {
     if (!heroReady || scene !== 'hero' || browser.open) return;
     scene = 'entering';

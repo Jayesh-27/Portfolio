@@ -1,4 +1,4 @@
-import { PROJECT_DETAILS, PROJECT_ORDER } from './project-data.js';
+import { PROJECT_DETAILS, PROJECT_ORDER, projectPreview } from './project-data.js';
 import { EXPERIENCE } from './experience-data.js';
 import { PROJECT_KINDS, SKILLS } from './skills-data.js';
 import { CONTACT } from './contact-data.js';
@@ -6,16 +6,18 @@ import { RESUME_PDF } from './resume-data.js';
 import './portfolio.css';
 
 const featured = {
-  'project-party-games': { line: 'Two-player games on Quest', page: 1 },
-  'project-strangechess': { line: 'Chess engine built in C#', page: 0 },
-  'project-fitverse': { line: 'Boxing workouts in VR', page: 2 },
+  'project-party-games': 'Two-player games on Quest',
+  'project-strangechess': 'Chess engine built in C#',
+  'project-fitverse': 'Boxing workouts in VR',
 };
 
 // Only static, locally authored portfolio data goes into these templates.
 function card(id, description = PROJECT_KINDS[id]) {
-  const { card, pages } = PROJECT_DETAILS[id];
+  const { card } = PROJECT_DETAILS[id];
+  const { image, contain } = projectPreview(id);
+  const fit = contain ? ' full-frame' : '';
   return `<a class="work" href="#${id}">
-    <div class="thumbnail"><img src="${pages[featured[id]?.page ?? 0].image}" alt="" /></div>
+    <div class="thumbnail${fit}" style="--screenshot: url('${image}')"><img src="${image}" alt="" /></div>
     <div><h3>${card.label} <span aria-hidden="true">↗</span></h3><p>${description}</p></div>
   </a>`;
 }
@@ -48,8 +50,9 @@ function projectPage(page) {
       <div class="actions">${page.links?.map(link => external(link.url, link.label)).join('') ?? ''}</div>
     </div>
     <figure>
-      ${page.video
-        ? `<video controls playsinline muted preload="none" poster="${page.image}" src="${page.video}" aria-label="${page.caption}"></video>`
+      ${page.video && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? `<video autoplay loop muted playsinline preload="auto" disablepictureinpicture disableremoteplayback
+            poster="${page.image}" src="${page.video}" aria-label="${page.caption}"></video>`
         : `<img src="${page.image}" alt="${page.caption}" />`}
       <figcaption>${page.caption}</figcaption>
     </figure>
@@ -93,7 +96,7 @@ const sections = {
 
 export function setupPortfolio() {
   document.querySelector('.featured .work-grid').innerHTML =
-    Object.entries(featured).map(([id, { line }]) => card(id, line)).join('');
+    Object.entries(featured).map(([id, line]) => card(id, line)).join('');
 
   const dialog = document.querySelector('.browser');
   const title = dialog.querySelector('h2');
