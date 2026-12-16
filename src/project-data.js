@@ -50,7 +50,7 @@
 // - Casual Pirate: repo Jayesh-27/Casual-Pirate (all 16 commits his, Aug 2026) and the owner's "Common and
 //   Uncommon Weapons Showcase" video. Not claimed: Sketchfab and Kenney models, the water, the effects
 //   packs, OpenFracture and Deform. The owner is making Casual-Pirate and webshooterclient public, so those
-//   pages link their repos (Cookie-Gambit is public since 2026-12-01).
+//   pages can link their repos once public (both still returned 404 on 2026-12-16).
 // - Web Shooter: README and WebGL build of private Jayesh-27/webshooterclient (no Unity source in any repo),
 //   server.js and git history of private Jayesh-27/webshooterserver, and the owner's two screenshots.
 //   The weapons (Big Rook Games pack), NativeWebSocket and the map art are not claimed.
@@ -480,7 +480,6 @@ export const PROJECT_DETAILS = {
         heading: 'Shooting from a raft',
         lead: 'A casual pirate game in Unity 6. Fire a crossbow, slingshot and cannon at a castle wall.',
         sections: [{ heading: 'Aiming', bullets: ['Hold and drag to aim, let go to fire', 'A dotted line shows the arc'] }],
-        links: [source('Casual-Pirate')],
         image: CASUAL_PIRATE + 'common.webp',
         video: CLIP + 'casual-pirate/common.mp4',
         caption: 'Common weapons: aiming at the wall and knocking it apart',
@@ -528,7 +527,6 @@ export const PROJECT_DETAILS = {
         bullets: ['One desert map, with a pistol and a rifle'],
         links: [
           { label: 'Play it in your browser', text: 'webshooterclient.vercel.app', url: 'https://webshooterclient.vercel.app' },
-          { label: 'Web build on GitHub', text: 'github.com/Jayesh-27/webshooterclient', url: 'https://github.com/Jayesh-27/webshooterclient' },
         ],
         image: WEB_SHOOTER + 'pistol.webp',
         caption: 'Holding the pistol, with another player on the left',

@@ -1,7 +1,9 @@
 import { playPortraitIntro } from './portrait-intro.js';
 import { setupHeadsetView } from './headset-view.js';
+import { setupPortfolio } from './portfolio.js';
 
 const portrait = document.querySelector('.portrait');
+const browser = document.querySelector('.browser');
 // Transparent eyewear layers registered to the final video frame.
 const looks = ['quest3', 'quest3s', 'rayban'].map((name) => {
   const photo = new Image();
@@ -19,6 +21,7 @@ const introFinished = playPortraitIntro(portrait.querySelector('video')).then(()
   portraitReady = true;
   portraitBounds = portrait.getBoundingClientRect();
 });
+setupPortfolio();
 setupHeadsetView(introFinished);
 
 // ---- Glass-liquid cursor trail --------------------------------------------------------------
@@ -36,7 +39,9 @@ const [trail, tctx] = mk(), [mask, mctx] = mk(), [tmp, xctx] = mk(), [rev, rctx]
 
 let W = 0, H = 0;
 let lastFrameTime;
-addEventListener('resize', () => { portraitBounds = portrait.getBoundingClientRect(); });
+function measurePortrait() { portraitBounds = portrait.getBoundingClientRect(); }
+addEventListener('resize', measurePortrait);
+document.querySelector('.hero').addEventListener('scroll', measurePortrait, { passive: true });
 
 // Keep the filter and compositing passes near the trail, with room for the blur and shadow.
 function fitCanvases() {
@@ -66,7 +71,7 @@ const target = { x: 0, y: 0 }, pos = { x: 0, y: 0 };
 let active = false, size = 0, running = false;
 
 addEventListener('pointermove', (e) => {
-  if (document.documentElement.classList.contains('headset-active')) return;
+  if (document.documentElement.classList.contains('headset-active') || browser.open) return;
   target.x = e.clientX; target.y = e.clientY;
   if (!active) { pos.x = target.x; pos.y = target.y; active = true; }
   if (!running) {

@@ -3,33 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Jayesh Fatnani</title>
+    <title>Jayesh Fatnani — Unity &amp; XR Developer</title>
+    <link rel="icon" href="/jf.svg" type="image/svg+xml" />
+    <meta name="description" content="Explore Jayesh Fatnani’s Unity games, mixed reality projects and C# chess engine, on the web or through a virtual headset." />
     <link rel="stylesheet" href="/src/hero.css" />
   </head>
   <body>
     <main class="hero" tabindex="-1">
-      <div class="portrait">
-        <img class="still" src="/media/portrait-a609d390-last.webp" alt="Jayesh Fatnani" fetchpriority="high" />
-        <video poster="/media/portrait-a609d390-start.png" muted playsinline preload="auto" aria-hidden="true"></video>
+      <header class="masthead">
+        <span class="monogram" aria-hidden="true">JF<span>.</span></span>
+        <nav aria-label="Portfolio">
+          <a href="#projects">Projects</a>
+          <a href="#experience">Experience</a>
+          <a href="#skills">Skills</a>
+          <a href="/resume/Jayesh_Fatnani_Resume.pdf" target="_blank" rel="noopener">Resume</a>
+          <a href="#contact">Contact</a>
+        </nav>
+      </header>
+      <div class="stage">
+        <div class="identity reveal">
+          <h1>Jayesh<br />Fatnani</h1>
+          <p>Unity &amp; XR Developer</p>
+        </div>
+        <div class="portrait">
+          <img class="still" src="/media/portrait-a609d390-last.webp" alt="Jayesh Fatnani" fetchpriority="high" />
+          <video poster="/media/portrait-a609d390-start.png" muted playsinline preload="auto" aria-hidden="true"></video>
+        </div>
+        <div class="hardware reveal">
+          <ul class="hardware-group" role="list" aria-label="VR headsets">
+            <li class="hardware-quest-3"><img src="/img/devices/quest-3.webp" width="480" height="299" alt="Meta Quest 3" /></li>
+            <li class="hardware-quest-3s"><img src="/img/devices/quest-3s.webp" width="480" height="286" alt="Meta Quest 3S" /></li>
+            <li class="hardware-quest-2"><img src="/img/devices/quest-2.webp" width="480" height="285" alt="Meta Quest 2" /></li>
+          </ul>
+          <ul class="hardware-group" role="list" aria-label="Smart glasses">
+            <li class="hardware-ray-ban"><img src="/img/devices/ray-ban-meta.webp" width="560" height="196" alt="Ray-Ban Meta Wayfarer" /></li>
+            <li class="hardware-aura"><img src="/img/devices/xreal-aura.webp" width="480" height="188" alt="XREAL Aura" /></li>
+          </ul>
+        </div>
       </div>
-      <h1 class="name reveal">JAYESH FATNANI</h1>
-      <div class="hardware reveal">
-        <ul class="hardware-group" role="list" aria-label="VR headsets">
-          <li class="hardware-quest-3"><img src="/img/devices/quest-3.webp" width="480" height="299" alt="Meta Quest 3" /></li>
-          <li class="hardware-quest-3s"><img src="/img/devices/quest-3s.webp" width="480" height="286" alt="Meta Quest 3S" /></li>
-          <li class="hardware-quest-2"><img src="/img/devices/quest-2.webp" width="480" height="285" alt="Meta Quest 2" /></li>
-        </ul>
-        <ul class="hardware-group" role="list" aria-label="Smart glasses">
-          <li class="hardware-ray-ban"><img src="/img/devices/ray-ban-meta.webp" width="560" height="196" alt="Ray-Ban Meta Wayfarer" /></li>
-          <li class="hardware-aura"><img src="/img/devices/xreal-aura.webp" width="480" height="188" alt="XREAL Aura" /></li>
-        </ul>
-      </div>
+      <section class="featured" aria-labelledby="featured-heading">
+        <div class="work-heading">
+          <h2 id="featured-heading">Featured projects</h2>
+          <a href="#projects">View all projects <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="work-grid"></div>
+      </section>
+      <button class="enter-vr reveal" type="button">Scroll to enter VR <span aria-hidden="true">↓</span></button>
       <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
         <filter id="goo" x="-10%" y="-10%" width="120%" height="120%">
           <feGaussianBlur stdDeviation="9" />
           <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -12" />
         </filter></defs></svg>
     </main>
+    <dialog class="browser" aria-labelledby="panel-title">
+      <header>
+        <a class="panel-back" href="#projects">← Projects</a>
+        <h2 id="panel-title" tabindex="-1"></h2>
+        <button class="close" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="panel-body"></div>
+    </dialog>
     <section class="headset-view" aria-label="Inside the Quest 3" tabindex="-1" hidden>
       <img src="/img/devices/quest-3-pov.webp" draggable="false" width="1672" height="941" alt="Two headset lenses frame a blue mountain landscape at dusk." />
       <nav class="vr-menu" aria-label="Portfolio menu" hidden>

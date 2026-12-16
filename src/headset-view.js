@@ -135,6 +135,9 @@ async function playQuestTransition(quest, view, image, renderer, reverse = false
 export function setupHeadsetView(introFinished) {
   const root = document.documentElement;
   const hero = document.querySelector('.hero');
+  const browser = document.querySelector('.browser');
+  const enterButton = hero.querySelector('.enter-vr');
+  const atBottom = () => hero.scrollTop + hero.clientHeight >= hero.scrollHeight - 1;
   const quest = hero.querySelector('.hardware-quest-3');
   const view = document.querySelector('.headset-view');
   const image = view.querySelector('img');
@@ -194,12 +197,15 @@ export function setupHeadsetView(introFinished) {
     }).observe(quest);
   });
 
+  enterButton.addEventListener('click', enter);
   async function enter() {
-    if (!heroReady || scene !== 'hero') return;
+    if (!heroReady || scene !== 'hero' || browser.open) return;
     scene = 'entering';
+    hero.inert = true;
     try {
       await image.decode();
     } catch {
+      hero.inert = false;
       scene = 'hero';
       return;
     }
@@ -210,7 +216,6 @@ export function setupHeadsetView(introFinished) {
       if (renderer) await playQuestTransition(quest, view, image, renderer);
     }
     view.hidden = false;
-    hero.inert = true;
     view.focus({ preventScroll: true });
     scene = 'headset';
     showMenu();
@@ -297,7 +302,7 @@ export function setupHeadsetView(introFinished) {
     view.hidden = true;
     hero.inert = false;
     root.classList.remove('headset-active');
-    hero.focus({ preventScroll: true });
+    enterButton.focus({ preventScroll: true });
     scene = 'hero';
   }
 
@@ -309,6 +314,8 @@ export function setupHeadsetView(introFinished) {
       wheelGestureHandled = false;
     }
     lastWheel = event.timeStamp;
+    // Let the dialog and very short screens scroll normally, including their momentum.
+    if (browser.open || (scene === 'hero' && !atBottom())) wheelGestureHandled = true;
     if (wheelStartedDuringIntro) return;
     // One scroll gesture (momentum included) triggers at most one step, so closing Projects can't
     // also leave the headset.
@@ -322,7 +329,7 @@ export function setupHeadsetView(introFinished) {
 
   addEventListener('touchstart', event => {
     const touch = event.touches[0];
-    touchStart = heroReady && event.touches.length === 1
+    touchStart = heroReady && !browser.open && (scene !== 'hero' || atBottom()) && event.touches.length === 1
       ? { identifier: touch.identifier, clientX: touch.clientX, clientY: touch.clientY, time: event.timeStamp }
       : null;
   }, { passive: true });
@@ -343,6 +350,12 @@ export function setupHeadsetView(introFinished) {
     if (!start || end.identifier !== start.identifier) return;
     const dx = start.clientX - end.clientX;
     const dy = start.clientY - end.clientY;
+    // A flick out of VR can suppress the next synthetic click on mobile.
+    // Handle an actual tap here too. The scene guard ignores duplicate clicks.
+    if (scene === 'hero' && enterButton.contains(event.target) && Math.hypot(dx, dy) < 12) {
+      enter();
+      return;
+    }
     if (scene === 'headset' || scene === 'projects') {
       // Inside the headset a press-and-drag aims the controller, so only a quick downward flick leaves.
       const elapsed = Math.max(1, event.timeStamp - start.time);
@@ -355,6 +368,7 @@ export function setupHeadsetView(introFinished) {
   }, { passive: true });
 
   addEventListener('keydown', event => {
+    if (browser.open) return;
     // Typing in Contact's message fields: keys are words, not navigation. Escape leaves the field first.
     if (event.target instanceof HTMLElement && event.target.matches('textarea, input')) {
       if (event.key === 'Escape' && !event.isComposing) {
@@ -375,6 +389,7 @@ export function setupHeadsetView(introFinished) {
     const forward = event.key === 'ArrowDown' || event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey);
     const back = event.key === 'Escape' || event.key === 'ArrowUp' || event.key === 'PageUp' || (event.key === ' ' && event.shiftKey);
     if (forward && heroReady && scene === 'hero') {
+      if (!atBottom()) return;
       event.preventDefault();
       enter();
     } else if (back && (scene === 'headset' || scene === 'projects')) {
