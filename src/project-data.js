@@ -1,9 +1,8 @@
 // Project write-ups shown as pages inside the VR panel, reached from the Projects list.
 //
 // To add a project: add an entry to PROJECT_DETAILS (title, card label + icon, pages) and put its id in
-// PROJECT_ORDER. To remove one, delete both. To reorder, move ids in PROJECT_ORDER; the list pages itself
-// six cards at a time, so any number of projects works. An entry missing from PROJECT_ORDER still shows,
-// after the ordered ones.
+// PROJECT_GROUPS. To remove one, delete both. To reorder, move ids in PROJECT_GROUPS; the list pages itself
+// six cards at a time, so any number of projects works. Keep the groups at six cards for the VR gallery.
 //
 // A page is: `heading` (a short tagline), `lead` (one or two sentences), then `sections`, each with an
 // optional small `heading`, optional `text` and `bullets`. A bullet is a string, or { term, text } to
@@ -103,34 +102,33 @@ const source = (repo, text = `github.com/Jayesh-27/${repo}`) => ({
 });
 
 // Shared by the homepage, project browser and VR gallery.
-const previewPages = { 'project-party-games': 1, 'project-fitverse': 2 };
+export const FEATURED = {
+  'project-party-games': 'Two-player games on Quest',
+  'project-strangechess': 'Chess engine built in C#',
+  'project-fitverse': 'Boxing workouts in VR',
+};
+const previewPages = { 'project-fitverse': 2 };
 const fullFrame = new Set(['project-strangechess', 'project-casual-pirate', 'project-age-of-surviving']);
 export function projectPreview(id) {
   const page = PROJECT_DETAILS[id].pages[previewPages[id] ?? 0];
   return { image: page.image, contain: fullFrame.has(id) };
 }
 
-// Card order in the Projects list. The first six (the first list page) are the owner's top projects.
-export const PROJECT_ORDER = [
-  'project-party-games',
-  'project-strangechess',
-  'project-pirate-game',
-  'project-fitverse',
-  'project-mr-portal',
-  'project-virtual-pet',
-  'project-vrats',
-  'project-rpg-chess',
-  'project-casual-pirate',
-  'project-web-shooter',
-  'project-cookie-gambit',
-  'project-brightness',
-  'project-circular-tennis',
-  'project-hole-in-the-wall',
-  'project-motion-copy',
-  'project-vr-chess',
-  'project-servo',
-  'project-age-of-surviving',
+// Each collection occupies one page of the VR gallery and one section in the browser.
+export const PROJECT_GROUPS = [
+  { title: 'Selected work', ids: [
+    ...Object.keys(FEATURED), 'project-pirate-game', 'project-mr-portal', 'project-virtual-pet',
+  ] },
+  { title: 'XR, tracking & hardware', ids: [
+    'project-brightness', 'project-motion-copy', 'project-hole-in-the-wall',
+    'project-vr-chess', 'project-servo', 'project-vrats',
+  ] },
+  { title: 'More games', ids: [
+    'project-rpg-chess', 'project-casual-pirate', 'project-cookie-gambit',
+    'project-circular-tennis', 'project-age-of-surviving', 'project-web-shooter',
+  ] },
 ];
+export const PROJECT_ORDER = PROJECT_GROUPS.flatMap(group => group.ids);
 
 export const PROJECT_DETAILS = {
   'project-party-games': {
@@ -139,33 +137,26 @@ export const PROJECT_DETAILS = {
     tags: ['Meta Quest', 'Unity 6', 'Multiplayer'],
     pages: [
       {
-        heading: 'Multiplayer mini-games for VR',
-        lead: 'A party game for two on Meta Quest, made in Unity 6.',
+        heading: 'Goalkeeping at 22 m/s',
+        lead: 'I built two Quest games for online matches or offline play against a bot.',
         sections: [
-          { heading: 'Funny character', bullets: ['A knitted elephant whose ears and trunk jiggle'] },
-          {
-            heading: 'Two mini-games',
-            bullets: [
-              { term: 'Keeper Clash:', text: 'block a ball that keeps speeding up' },
-              { term: 'Whack-a-Bunny:', text: 'hit bunnies with a hammer, 15 s a turn' },
-            ],
-          },
+          { heading: 'Keeper Clash', bullets: [
+            'The ball speeds up from 7 to 22 m/s',
+            'I ran the ball simulation on the keeper’s headset so saves don’t wait for a network round trip',
+          ] },
         ],
         links: [source('PartyGames')],
-        image: PARTY + 'whack.webp',
-        video: CLIP + 'party-games/whack.mp4',
-        caption: 'Whack-a-Bunny, player vs player',
-      },
-      {
-        heading: 'How the games play',
-        lead: 'Play online with a room code, or offline against a bot. Each game is played twice.',
-        sections: [
-          { heading: 'Keeper Clash', bullets: ['The ball speeds up from 7 to 22 m/s', 'No lag on saves: your headset runs the ball'] },
-          { heading: 'Whack-a-Bunny', bullets: ['Golden bunnies are worth triple'] },
-        ],
         image: PARTY + 'keeper.webp',
         video: CLIP + 'party-games/keeper.mp4',
         caption: 'Keeper Clash, player vs player',
+      },
+      {
+        heading: 'Whack-a-Bunny',
+        lead: 'Join with a room code and take turns with the hammer.',
+        bullets: ['Hit as many bunnies as you can in 15 seconds', 'Golden bunnies score triple', 'Each mini-game is played twice'],
+        image: PARTY + 'whack.webp',
+        video: CLIP + 'party-games/whack.mp4',
+        caption: 'Whack-a-Bunny, player vs player',
       },
       {
         heading: 'Where it started',
@@ -185,11 +176,11 @@ export const PROJECT_DETAILS = {
     pages: [
       {
         heading: 'A chess engine from scratch',
-        lead: 'Written in C# (.NET 10) with no chess libraries. It speaks UCI, so it works with chess GUIs.',
+        lead: 'I wrote a UCI engine in C# without chess libraries. It runs in your browser via WebAssembly.',
         sections: [
           {
-            heading: 'Highlights',
-            bullets: ['Started inside Unity, now a standalone engine', 'Runs in the browser as WebAssembly'],
+            heading: '100 games against Stockfish 18',
+            bullets: ['73 wins, 6 draws and 21 losses at its 2000 Elo setting'],
           },
         ],
         links: [
@@ -218,7 +209,6 @@ export const PROJECT_DETAILS = {
           { value: '21', label: 'LOSSES', tone: 'loss' },
         ],
         bullets: [
-          'Estimated about 2200 Elo',
           'Perft depth 6 matches the known count',
           'Engine about 90% my code, website about 90% AI',
         ],
@@ -273,15 +263,15 @@ export const PROJECT_DETAILS = {
     tags: ['Meta Quest', 'Unity', 'Fitness'],
     pages: [
       {
-        heading: 'Boxing workouts in VR',
-        lead: 'A fitness game for Meta Quest, made in Unity. Punch targets and dodge bars that fly down glowing lanes.',
+        heading: 'Boxing in virtual reality',
+        lead: 'I tracked both hands relative to the body to tell a jab from a cross or a lead uppercut on Meta Quest 3.',
         sections: [
           {
             heading: 'How it plays',
-            bullets: ['One colour per glove: use the right hand', 'Your best score is saved on the headset'],
+            bullets: ['Punch with the matching glove to score up to 100 points', 'Duck or lean between punches to dodge bars'],
           },
         ],
-        links: [source('FitVerse')],
+        links: [source('FitVerse/tree/p1', 'github.com/Jayesh-27/FitVerse · p1')],
         image: FITVERSE + 'main.webp',
         video: CLIP + 'fitverse/main.mp4',
         caption: 'The main game on Quest',

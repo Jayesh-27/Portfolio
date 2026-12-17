@@ -9,3 +9,6 @@
 
 .vercel
 .env*
+
+# Local LaTeX sources, application drafts and historical resumes
+/Resumes/

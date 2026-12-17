@@ -20,10 +20,21 @@
 .browser .close {
   margin-left: auto;
   border: 1px solid var(--line); background: transparent; border-radius: 50%;
-  font-size: 26px; width: 44px; height: 44px; flex: none;
+  display: grid; place-items: center; padding: 0;
+  font-size: 26px; line-height: 1; width: 44px; height: 44px; flex: none;
 }
 .browser .close:hover, .browser .actions a:hover { background: var(--ink); color: var(--paper); }
-.browser .panel-back { padding-block: 12px; color: var(--wine); }
+.browser .panel-back, .actions a, .contact-links a, .browser .xr-form button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4em; line-height: 1.25;
+}
+.browser .panel-back { min-height: 44px; color: var(--wine); }
+.action-arrow {
+  width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.action-arrow.backward { rotate: 180deg; }
+.action-arrow.down { rotate: 90deg; }
+.action-arrow.external { rotate: -45deg; }
 .panel-body {
   padding: var(--pad); overflow: auto; overscroll-behavior: contain;
   font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5;
@@ -35,12 +46,12 @@
 .entry + .entry, .project-page + .project-page {
   margin-top: var(--pad); padding-top: var(--pad); border-top: 1px solid var(--line);
 }
-.entry h3, .project-page h3 { font-size: clamp(21px, 2vw, 28px); line-height: 1.15; letter-spacing: -.035em; margin-bottom: .3em; }
-.entry p { color: var(--subtle); margin-bottom: .4em; }
+.entry > h3, .project-page h3 { font-size: clamp(21px, 2vw, 28px); line-height: 1.15; letter-spacing: -.035em; margin-bottom: .3em; }
+.entry > p { color: var(--subtle); margin-bottom: .4em; }
 .browser ul { padding-left: 1.2em; margin-top: .35em; }
 .actions { display: flex; gap: .5em; flex-wrap: wrap; }
 .actions:not(:empty) { margin-top: 1em; }
-.actions a { padding: .45em .9em; border: 1px solid var(--line); border-radius: 50px; font-size: .9em; }
+.actions a { min-height: 44px; padding: .45em .9em; border: 1px solid var(--line); border-radius: 50px; font-size: .9em; }
 .project-page { display: grid; grid-template-columns: 1fr 46%; gap: 5%; align-items: start; }
 .project-page h4 { margin-top: .85em; }
 .project-page img, .project-page video { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 12px; background: #161616; }
@@ -48,6 +59,10 @@
 .project-page figcaption { color: var(--subtle); font-size: .85em; }
 .stat { display: inline-block; font-size: .83em; margin: .9em 1em 0 0; }
 .contact-links { display: grid; justify-items: start; gap: .65em; font-size: clamp(16px, 3vw, 32px); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.collection > h3 { margin-bottom: .8em; }
+.email-actions { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
+.browser .email-actions button { border: 1px solid var(--line); border-radius: 24px; background: transparent; font-size: 16px; padding: .6em 1em; }
+.browser .email-actions button:hover { background: var(--wine); color: white; }
 .contact-links a:hover, .panel-back:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 760px) {
   .browser .work-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
@@ -56,5 +71,19 @@
   .project-page { grid-template-columns: 100%; gap: 18px; }
   .browser header { flex-wrap: wrap; gap: 0 8px; padding-block: 8px; }
   .browser .panel-back:not([hidden]) + h2 { order: 1; width: 100%; padding-block: 6px; }
+  .browser .panel-back { border: 1px solid var(--line); border-radius: 30px; padding-inline: 14px; }
   .browser .work h3 span { display: none; }
 }
+
+.contact-actions { display: grid; gap: .65em; justify-items: start; }
+.skill-row + .skill-row { border-top: 1px solid var(--line); }
+.skill-row summary { display: flex; cursor: pointer; align-items: center; padding: 14px 0; gap: .65em; }
+.skill-row summary::-webkit-details-marker { display: none; }
+.skill-row summary span { color: var(--subtle); margin-left: auto; font-size: .85em; white-space: nowrap; }
+.skill-row summary::after { content: '+'; color: var(--wine); font-size: 1.3em; }
+.skill-row[open] summary::after { content: '−'; }
+.skill-row[open] { padding-bottom: 20px; }
+.resume-view { overflow: auto; margin-top: 1em; border-radius: 6px; }
+.browser .resume-view button { display: block; width: 100%; padding: 0; border: none; cursor: zoom-in; }
+.browser .resume-view button[aria-pressed=true] { width: max(840px, 140%); cursor: zoom-out; }
+.resume-page { display: block; width: 100%; }

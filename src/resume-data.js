@@ -1,8 +1,8 @@
 // The Resume button: the same zoom as Projects opens a page of its own: the resume as a large sheet
 // that scrolls (drag it, mouse wheel, Up / Down keys), with two buttons beside it (under it on a phone): one
-// opens the PDF in a new tab, one downloads it. Without the 3D menu, the button opens the PDF directly.
+// opens the PDF in a new tab, one downloads it. The HTML viewer uses the same sheet and links.
 //
-// The PDF is the owner's latest resume ("Jayesh Resume.pdf", October 2026) copied to public/resume/.
+// The portfolio PDF and its matching sheet are built from the same local LaTeX source.
 // The sheet is its page rendered with MiKTeX's pdftoppm at 170 dpi: when the PDF changes, replace both.
 
 export const RESUME_PDF = '/resume/Jayesh_Fatnani_Resume.pdf';

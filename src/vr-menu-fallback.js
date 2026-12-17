@@ -1,61 +1,62 @@
-import { lensRects } from './lens-geometry.js';
+import { FEATURED, projectPreview } from './project-data.js';
+import { RESUME_SHEET } from './resume-data.js';
+import './vr-menu-fallback.css';
 
-// Used when the 3D menu cannot run (no WebGL, or its files failed to load): the same six buttons as a
-// flat glass panel inside each lens. The right lens holds the real menu, the left one is a decorative copy.
-export function createMenuFallback({ view, image, menu }) {
-  let copy = null;
-  let visible = false;
-
-  function select(id) {
-    document.dispatchEvent(new CustomEvent('portfolio:menu-select', { detail: { id } }));
-  }
-
-  function place() {
-    if (!visible) return;
-    const [left, right] = lensRects(image);
-    for (const [element, rect] of [[copy, left], [menu, right]]) {
-      const width = rect.rx * 1.45;
-      element.style.width = `${width}px`;
-      element.style.left = `${rect.cx - width / 2}px`;
-      element.style.top = `${rect.cy}px`;
-      element.style.fontSize = `${Math.max(9, rect.rx * 0.07)}px`;
-    }
-  }
-
-  const onClick = event => {
-    const button = event.target.closest('button[data-id]');
-    if (button) select(button.dataset.id);
-  };
-
-  addEventListener('resize', place);
-
+// A single accessible menu for touch devices and browsers without a 3D renderer.
+// Real links share the project browser, history, media and keyboard navigation.
+export function createMenuFallback({ view, exit }) {
+  const hub = document.createElement('div');
+  hub.className = 'xr-hub';
+  hub.hidden = true;
+  const previews = Object.keys(FEATURED).map(id => {
+    const { image, contain } = projectPreview(id);
+    return `<img src="${image}" alt="" class="${contain ? 'contain' : ''}">`;
+  });
+  hub.innerHTML = `
+    <div class="xr-panel">
+      <header>
+        <div><strong>Jayesh Fatnani</strong><span>Unity &amp; XR Developer</span></div>
+        <button type="button" class="exit-vr">Exit VR <span aria-hidden="true">×</span></button>
+      </header>
+      <nav aria-label="Portfolio menu">
+        <a href="#projects" class="xr-projects">
+          <div aria-hidden="true">${previews.join('')}</div>
+          <strong>Projects</strong>
+        </a>
+        <a href="#experience">
+          <svg viewBox="0 0 100 36" aria-hidden="true">
+            <path d="M6 25 H20 C33 25 27 8 44 8 H56 C73 8 67 25 80 25 H94" fill="none" stroke="currentColor" stroke-width="2"/>
+            <circle cx="6" cy="25" r="4"/><circle cx="50" cy="8" r="5"/><circle cx="94" cy="25" r="4"/>
+          </svg>
+          <strong>Experience</strong>
+        </a>
+        <a href="#skills"><div class="xr-badges" aria-hidden="true"><span>Unity</span><span>C#</span><span>XR</span></div><strong>Skills</strong></a>
+        <a href="#contact"><span class="xr-message" aria-hidden="true">•••</span><strong>Contact</strong></a>
+        <a href="#resume"><img class="xr-sheet" src="${RESUME_SHEET.image}" alt=""><strong>Resume</strong></a>
+      </nav>
+    </div>
+    <p role="status" hidden>For a 3D controller, try enabling graphics acceleration.</p>`;
+  view.append(hub);
+  hub.querySelector('button').addEventListener('click', exit);
+  const hint = hub.querySelector('p');
+  let timer;
+  let hinted = false;
   return {
-    show() {
-      if (visible) return;
-      visible = true;
-      copy ??= (() => {
-        const clone = menu.cloneNode(true);
-        clone.removeAttribute('aria-label');
-        clone.setAttribute('aria-hidden', 'true');
-        for (const button of clone.querySelectorAll('button')) button.tabIndex = -1;
-        clone.addEventListener('click', onClick);
-        view.append(clone);
-        return clone;
-      })();
-      menu.addEventListener('click', onClick);
-      menu.classList.add('vr-menu-flat');
-      copy.classList.add('vr-menu-flat');
-      copy.hidden = false;
-      menu.hidden = false;
-      place();
+    show(suggestAcceleration) {
+      hub.hidden = false;
+      hub.scrollTop = 0;
+      view.classList.add('direct-view');
+      if (suggestAcceleration && !hinted) {
+        hinted = true;
+        hint.hidden = false;
+        timer = setTimeout(() => { hint.hidden = true; }, 5000);
+      }
     },
     hide() {
-      if (!visible) return;
-      visible = false;
-      menu.removeEventListener('click', onClick);
-      menu.classList.remove('vr-menu-flat');
-      menu.removeAttribute('style');
-      if (copy) copy.hidden = true;
+      clearTimeout(timer);
+      hint.hidden = true;
+      hub.hidden = true;
+      view.classList.remove('direct-view');
     },
   };
 }

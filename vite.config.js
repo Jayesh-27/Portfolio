@@ -30,5 +30,7 @@ function contactApi(env) {
 }
 
 export default defineConfig(({ mode }) => ({
+  // Keep local application drafts out of the dev server as well as production.
+  server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/Resumes/**'] } },
   plugins: [contactApi(loadEnv(mode, process.cwd(), ''))],
 }));

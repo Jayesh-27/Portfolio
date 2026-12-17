@@ -8,15 +8,10 @@ const clamp = value => Math.min(1, Math.max(0, value));
 const inOut = value => (value < 0.5 ? 4 * value ** 3 : 1 - (-2 * value + 2) ** 3 / 2);
 const DURATION = 1800;
 
-export function createProjectPage({ view, image, onZoom }) {
-  // Only shown when the 3D panel is unavailable.
-  const hint = document.createElement('p');
-  hint.className = 'projects-hint';
-  hint.hidden = true;
-  document.body.append(hint);
-
+export function createProjectPage({ image, onZoom }) {
   let geometry = null;
   let progress = 0;
+  let direct = false;
   let zoomed = false; // the artwork is (partly) zoomed and wants re-measuring on resize
 
   function measure() {
@@ -37,8 +32,10 @@ export function createProjectPage({ view, image, onZoom }) {
   function render(value) {
     progress = value;
     const { center, fill, base } = geometry;
-    const move = inOut(clamp(value / 0.9));
-    const grow = 1 + (fill - 1) * move ** 1.5;
+    // A phone needs a much larger scale change. Use a steady zoom rate with
+    // gentle ends so the lens is still visible during the first half.
+    const move = direct ? value * value * (3 - 2 * value) : inOut(clamp(value / 0.9));
+    const grow = direct ? fill ** move : 1 + (fill - 1) * move ** 1.5;
     const dx = (innerWidth / 2 - center.x) * move;
     const dy = (innerHeight / 2 - center.y) * move;
     image.style.transform = value > 0 ? `translate(${dx}px, ${dy}px) scale(${grow})` : '';
@@ -63,13 +60,16 @@ export function createProjectPage({ view, image, onZoom }) {
   });
 
   return {
-    async play(reverse = false) {
+    async play(reverse = false, options = {}) {
+      direct = Boolean(options.direct);
+      const duration = direct ? (reverse ? 950 : 1450) : DURATION;
+      const hold = direct && !reverse ? 350 : 0;
       open();
       render(reverse ? 1 : 0);
-      const start = performance.now();
+      const start = performance.now() + hold;
       await new Promise(resolve => {
         function frame(now) {
-          const elapsed = clamp((now - start) / DURATION);
+          const elapsed = clamp((now - start) / duration);
           render(reverse ? 1 - elapsed : elapsed);
           if (elapsed < 1) requestAnimationFrame(frame);
           else resolve();
@@ -82,12 +82,8 @@ export function createProjectPage({ view, image, onZoom }) {
       open();
       render(1);
     },
-    setHint(visible, label = 'Projects') {
-      if (visible) hint.textContent = `${label}. Press Esc or scroll up to go back.`;
-      hint.hidden = !visible;
-    },
     hide() {
-      hint.hidden = true;
+      direct = false;
       zoomed = false;
       progress = 0;
       image.style.transform = '';

@@ -6,6 +6,7 @@ export async function createQuestRenderer() {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) return null;
   const renderer = new WebGLRenderer({ canvas, context });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   let model;
   try {

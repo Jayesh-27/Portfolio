@@ -1,6 +1,11 @@
 import {
   AddEquation,
   CanvasTexture,
+  CubeUVReflectionMapping,
+  DataTexture,
+  HalfFloatType,
+  LinearFilter,
+  LinearSRGBColorSpace,
   CustomBlending,
   CylinderGeometry,
   DirectionalLight,
@@ -14,7 +19,6 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Quaternion,
   Scene,
   Shape,
@@ -27,15 +31,16 @@ import {
   ZeroFactor,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
 import { LENS, lensRects } from './lens-geometry.js';
-import { PROJECT_DETAILS, PROJECT_ORDER, projectPreview } from './project-data.js';
+import { PROJECT_DETAILS, PROJECT_GROUPS, PROJECT_ORDER, projectPreview } from './project-data.js';
 import { PROJECT_LISTS, ZOOM_PANELS } from './project-lists.js';
 import { EXPERIENCE, EXPERIENCE_DEFAULT, EXPERIENCE_INTRO } from './experience-data.js';
 import { RESUME_SHEET } from './resume-data.js';
 import { PROJECT_KINDS, SKILLS } from './skills-data.js';
 import { CONTACT } from './contact-data.js';
 import { sendContact } from './contact-send.js';
+import { clipURL } from './project-media.js';
 
 // The VR menu: a floating glass panel and a Quest 3 Touch Plus controller rendered once per lens
 // (true stereo, off-axis cameras that agree on the panel plane). The pointer aims the controller;
@@ -59,24 +64,26 @@ const TAN_HALF_FOV = Math.tan(MathUtils.degToRad(FOV / 2));
 const LAYOUTS = {
   wide: { width: 1.16, height: 0.68, columns: 3, rows: 2, header: 0.16 },
   tall: { width: 0.92, height: 1.12, columns: 2, rows: 3, header: 0.15 },
-  'gallery-wide': { width: 1.16 * 0.95, height: 0.68, columns: 3, rows: 2, header: 0.095 },
-  'gallery-tall': { width: 0.92 * 0.95, height: 1.12, columns: 2, rows: 3, header: 0.125 },
+  'gallery-wide': { width: 1.5, height: 0.86, columns: 3, rows: 2, header: 0.126 },
+  'gallery-tall': { width: 0.92, height: 1.34, columns: 2, rows: 3, header: 0.15 },
   'detail-wide': { width: 1.5, height: 0.86, columns: 3, rows: 1, header: 0.16 },
   // Skills on a wide screen: narrower, since its project cards need less room than a page.
-  'skills-wide': { width: 1.39, height: 0.86, columns: 3, rows: 1, header: 0.16 },
+  'skills-wide': { width: 1.32, height: 0.86, columns: 3, rows: 1, header: 0.16 },
   'detail-tall': { width: 0.92, height: 1.34, columns: 3, rows: 1, header: 0.15 },
 };
 const ARROW_SIZE = 0.092;
 const PAGE_BOTTOM = 0.02; // gap between the page area and the panel's bottom edge
 const PAGE_FOOTER = 0.116; // height of the page counter row inside the page area
-const GALLERY_FOOTER = 0.105;
+const GALLERY_FOOTER = 0.134;
 
 function galleryGrid(layout, paged) {
-  const pad = 0.048;
-  const gap = 0.024;
+  const pad = layout.width > 1 ? 0.06 : 0.048;
+  const gap = layout.width > 1 ? 0.032 : 0.026;
   const footer = paged ? GALLERY_FOOTER : pad;
   return {
     pad, gap,
+    backW: layout.width > 1 ? 0.152 : 0.19,
+    backH: layout.width > 1 ? 0.055 : 0.074,
     width: (layout.width - pad * 2 - gap * (layout.columns - 1)) / layout.columns,
     height: (layout.height - layout.header - footer - gap * layout.rows) / layout.rows,
   };
@@ -143,8 +150,8 @@ function drawPanel(ctx, w, h, layout, content) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.stroke();
 
-  const headerHeight = (layout.header / layout.height) * h;
-  const pad = ((content.list ? 0.048 : 0.06) / layout.width) * w;
+  const headerHeight = ((content.pages && layout.width > 1 ? LAYOUTS['gallery-wide'].header : layout.header) / layout.height) * h;
+  const pad = ((content.list && layout.width < 1 ? 0.048 : 0.06) / layout.width) * w;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.textBaseline = 'middle';
   if (content.pages || content.timeline || content.skills || content.contact) {
@@ -157,7 +164,7 @@ function drawPanel(ctx, w, h, layout, content) {
     spacedText(ctx, content.title, pad, headerHeight * 0.55, headerHeight * 0.05);
   }
   if (layout.width > 1 && content.subtitle) {
-    ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+    ctx.fillStyle = '#c5dbff';
     ctx.font = `600 ${headerHeight * 0.24}px ${FONT}`;
     spacedText(ctx, content.subtitle, w - pad, headerHeight * 0.55, headerHeight * 0.04, 'right');
   }
@@ -586,11 +593,22 @@ function drawPreview(ctx, w, h, label, image, contain, tall) {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   fitFont(ctx, label, 700, caption * 0.52, w * 0.92);
-  ctx.fillText(label, w / 2, preview + caption / 2);
+  centeredText(ctx, label, w / 2, preview + caption / 2);
   ctx.restore();
   ctx.strokeStyle = 'rgba(208, 225, 255, 0.44)';
   ctx.lineWidth = 2;
   ctx.stroke();
+}
+
+// Align the visible ink, including descenders. Canvas 'middle' uses the font's em box.
+function centeredText(ctx, label, cx, cy) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const m = ctx.measureText(label);
+  ctx.fillText(label, cx + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+    cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  ctx.restore();
 }
 
 function drawButton(ctx, w, h, item, hovered) {
@@ -649,15 +667,19 @@ function drawButton(ctx, w, h, item, hovered) {
 
   if (compact) {
     ctx.fillStyle = hovered ? '#ffffff' : 'rgba(240, 245, 255, 0.92)';
-    let px = h * 0.4;
-    ctx.font = `700 ${px}px ${FONT}`;
-    while (px > 8 && ctx.measureText(label).width > w * 0.82) {
-      px -= 1;
-      ctx.font = `700 ${px}px ${FONT}`;
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, w / 2, h * 0.53);
+    const title = label.replace(/^‹\s*/, '');
+    fitFont(ctx, title, 700, h * 0.4, w * 0.84 - h * 0.45);
+    const groupWidth = ctx.measureText(title).width + h * 0.45;
+    const left = (w - groupWidth) / 2;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = h * 0.055;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(left + h * 0.14, h * 0.36);
+    ctx.lineTo(left, h / 2);
+    ctx.lineTo(left + h * 0.14, h * 0.64);
+    ctx.stroke();
+    centeredText(ctx, title, w / 2 + h * 0.225, h / 2);
     return;
   }
   const iconSize = Math.min(w, h) * 0.17;
@@ -671,7 +693,7 @@ function drawButton(ctx, w, h, item, hovered) {
   ICONS[icon ?? id]?.(ctx);
   ctx.restore();
 
-  let size = h * 0.14;
+  let size = h * 0.18;
   ctx.font = `700 ${size}px ${FONT}`;
   while (size > 8 && ctx.measureText(label).width > w * 0.84) {
     size -= 1;
@@ -680,7 +702,7 @@ function drawButton(ctx, w, h, item, hovered) {
   ctx.fillStyle = hovered ? '#ffffff' : 'rgba(240, 245, 255, 0.92)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, w / 2, h * 0.79);
+  centeredText(ctx, label, w / 2, h * 0.77);
 }
 
 function makeRayAlpha() {
@@ -722,7 +744,7 @@ function loadVideo(src) {
     video.playsInline = true;
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
-    video.src = src;
+    video.src = clipURL(src);
     videoCache.set(src, video);
   }
   return video;
@@ -734,7 +756,12 @@ function loadImage(src) {
     const img = new Image();
     entry = { img, ready: false, promise: null };
     entry.promise = new Promise(resolve => {
-      img.onload = () => { entry.ready = true; resolve(entry); };
+      img.decoding = 'async';
+      img.onload = async () => {
+        try { await img.decode(); } catch { /* The loaded image remains usable. */ }
+        entry.ready = true;
+        resolve(entry);
+      };
       img.onerror = () => {
         imageCache.delete(src); // a failed load may be retried the next time the page is shown
         resolve(entry);
@@ -857,7 +884,7 @@ function coverCrop(texture, aspect, boxAspect) {
 
 // Lays out (and, when `draw` is true, paints) a page's text: the tag pills, heading, lead, stat row,
 // sections and link buttons. Returns the height used, so the caller can find the type size that fits.
-function flowPage(ctx, page, tags, rect, unit, scale, draw) {
+function flowPage(ctx, page, tags, rect, unit, scale, draw, links) {
   const x = rect.x;
   const w = rect.w;
   let y = rect.y;
@@ -888,7 +915,7 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
         ctx.stroke();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
         ctx.textBaseline = 'middle';
-        ctx.fillText(tag, cursor + padX, y + pillHeight / 2 + px * 0.04);
+        centeredText(ctx, tag, cursor + pillWidth / 2, y + pillHeight / 2);
         ctx.textBaseline = 'top';
       }
       cursor += pillWidth + gap;
@@ -934,7 +961,7 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
       ctx.font = font(700, labelPx);
       const labelWidth = ctx.measureText(stat.label).width + stat.label.length * labelPx * 0.12;
       if (draw) {
-        ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+        ctx.fillStyle = '#c5dbff';
         spacedText(ctx, stat.label, cursor, y + valuePx * 1.08, labelPx * 0.12);
       }
       cursor += Math.max(valueWidth, labelWidth) + 0.04 * s;
@@ -1035,9 +1062,9 @@ function flowPage(ctx, page, tags, rect, unit, scale, draw) {
         ctx.font = font(800, arrowPx);
         ctx.fillStyle = PAGE.accent;
         ctx.textBaseline = 'middle';
-        ctx.fillText(glyph, x + boxWidth - padX - arrowWidth, y + boxHeight / 2);
+        centeredText(ctx, glyph, x + boxWidth - padX - arrowWidth / 2, y + boxHeight / 2);
         ctx.textBaseline = 'top';
-        pageBoxes.links.push({ x, y, w: boxWidth, h: boxHeight, r: 0.014 * s });
+        links.push({ x, y, w: boxWidth, h: boxHeight, r: 0.014 * s });
       }
       y += boxHeight + 0.01 * s;
     }
@@ -1061,9 +1088,7 @@ function sharedScale(ctx, rect, unit, start) {
   return scale;
 }
 
-// Where the last painted page put its links and its picture, in page-canvas pixels (links) and panel
-// units (media). buildPanel turns these into the link buttons and the picture and clip planes.
-const pageBoxes = { links: [], media: null };
+
 
 // The caption, as a dark chip on the picture's top left corner (the controller sits bottom right).
 function drawCaption(ctx, page, media, layout, unit) {
@@ -1105,7 +1130,7 @@ function drawCaption(ctx, page, media, layout, unit) {
 
 // One page of a project: text column, caption and the pager's words. The picture and clip are planes
 // under this texture (see attachMedia); this paints nothing where the picture goes.
-function drawProjectPage(ctx, w, h, layout, content, index, unit) {
+function drawProjectPage(ctx, w, h, layout, content, index, unit, pageBoxes) {
   pageBoxes.links = [];
   pageBoxes.media = null;
   const page = content.pages[index];
@@ -1130,7 +1155,7 @@ function drawProjectPage(ctx, w, h, layout, content, index, unit) {
   ctx.beginPath();
   ctx.rect(textRect.x - 4, textRect.y - 4, textRect.w + 8, textRect.h + 8);
   ctx.clip();
-  flowPage(ctx, page, content.tags, textRect, unit, scale, true);
+  flowPage(ctx, page, content.tags, textRect, unit, scale, true, pageBoxes.links);
   ctx.restore();
 
   if (entry && !entry.ready) {
@@ -1182,7 +1207,7 @@ function drawListFooter(ctx, w, h, layout, index, count) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(225, 235, 255, 0.82)';
-  ctx.font = font(700, (layout.width > 1 ? 0.019 : 0.028) * unit);
+  ctx.font = font(700, (layout.width > 1 ? 0.025 : 0.028) * unit);
   spacedText(ctx, `${index + 1} / ${count}`, centerX, footerTop + footerHeight * 0.34, 0.002 * unit, 'center');
   const pitch = 0.024 * unit;
   const dotY = footerTop + footerHeight * 0.74;
@@ -1340,8 +1365,8 @@ function drawTimelineLines(ctx, geo, unit) {
 
   // Names and dates. Wide: on the middle line the name over the logo and the dates under it; in the lane
   // above both over it, in the lane below both under it. Phone: beside the logo, away from the lanes.
-  const namePx = 0.0185;
-  const yearPx = 0.0138;
+  const namePx = 0.0195;
+  const yearPx = 0.015;
   for (const entry of EXPERIENCE) {
     const c = timelinePoint(geo, entryT(geo, entry), entry.lane);
     const r = geo.node;
@@ -1549,7 +1574,7 @@ function flowCard(ctx, entry, width, unit, scale, draw, textWidth = width) {
     const labelPx = 0.0118 * s;
     ctx.font = font(700, labelPx);
     if (draw) {
-      ctx.fillStyle = 'rgba(190, 210, 255, 0.62)';
+      ctx.fillStyle = '#c5dbff';
       spacedText(ctx, projects.length > 1 ? 'SEE THE PROJECTS' : 'SEE THE PROJECT', pad, y, labelPx * 0.16);
     }
     y += labelPx * 1.3 + 0.008 * s;
@@ -1575,7 +1600,7 @@ function flowCard(ctx, entry, width, unit, scale, draw, textWidth = width) {
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, x + padX, y + pillHeight / 2 + pillPx * 0.04);
+        centeredText(ctx, label, x + pillWidth / 2, y + pillHeight / 2);
         ctx.textBaseline = 'top';
       }
       boxes.push({ id, x, y, w: pillWidth, h: pillHeight, r: pillHeight / 2 });
@@ -1650,11 +1675,11 @@ function drawPrint(ctx, w, h, img, caption) {
 const SKILL_LAYOUT = {
   wide: {
     // Two columns of projects (the owner's request); the chip sits in the middle, under the threads.
-    skills: { x: 0.05, y: 0.178, w: 0.38, h: 0.632 },
-    projects: { x: 0.84, y: 0.178, w: 0.5, h: 0.632 },
+    skills: { x: 0.05, y: 0.178, w: 0.32, h: 0.632 },
+    projects: { x: 0.69, y: 0.178, w: 0.58, h: 0.632 },
     columns: 2,
-    chip: { x: 0.455, y: 0.694, w: 0.36, h: 0.116 },
-    type: { head: 0.0155, sub: 0.0128, label: 0.0102, name: 0.019, count: 0.0135, card: 0.0165, kind: 0.0122, kicker: 0.0118, line: 0.0142 },
+    chip: { x: 0.381, y: 0.677, w: 0.298, h: 0.133 },
+    type: { head: 0.0175, sub: 0.015, label: 0.0145, name: 0.0205, count: 0.015, card: 0.018, kind: 0.014, kicker: 0.0135, line: 0.016 },
   },
   tall: {
     // Mirrored on a phone: the projects run down the left, the skills end above the controller on the right.
@@ -1746,7 +1771,7 @@ function drawSkillsBack(ctx, geo, unit) {
   // Column labels over the rows: what the left column is, and what the number on the right means.
   const left = u(geo.skills.x + geo.inset);
   const right = u(geo.skills.x + geo.skills.w - geo.inset);
-  ctx.fillStyle = 'rgba(236, 242, 255, 0.45)';
+  ctx.fillStyle = '#bed3f9';
   ctx.font = font(700, u(type.label));
   spacedText(ctx, 'SKILLS', left, u(geo.skills.y + 0.03), u(type.label) * 0.14);
   spacedText(ctx, 'USED IN', right, u(geo.skills.y + 0.03), u(type.label) * 0.14, 'right');
@@ -1803,7 +1828,7 @@ function drawSkillThreads(ctx, geo, unit, links, lit) {
       ctx.strokeStyle = LINE;
     } else {
       ctx.lineWidth = Math.max(1, u(0.0013));
-      ctx.strokeStyle = 'rgba(143, 180, 255, 0.11)';
+      ctx.strokeStyle = geo.mirror ? 'rgba(143, 180, 255, 0.11)' : 'rgba(143, 180, 255, 0.055)';
     }
     ctx.stroke();
   }
@@ -1849,7 +1874,7 @@ function drawSkillCards(ctx, geo, unit) {
     ctx.fillStyle = 'rgba(236, 242, 255, 0.94)';
     if (type.kind) {
       fitText(ctx, projectLabel(card.id), textX, y + h * 0.36, u(type.card), 650, textWidth);
-      ctx.fillStyle = 'rgba(205, 214, 232, 0.62)';
+      ctx.fillStyle = '#bdcce4';
       fitText(ctx, PROJECT_KINDS[card.id] ?? '', textX, y + h * 0.7, u(type.kind), 500, textWidth);
     } else {
       fitText(ctx, projectLabel(card.id), textX, y + h / 2, u(type.card), 650, textWidth);
@@ -1988,7 +2013,7 @@ function contactGeometry(panelLayout) {
       card, tiles, s: 1,
       message: { x: 0.797, y: 0.207, w: 0.634, h: 0.284 },
       reply: { x: 0.797, y: 0.509, w: 0.634, h: 0.117 },
-      send: { x: 0.797, y: 0.657, w: 0.173, h: 0.071 },
+      send: { x: 0.797, y: 0.657, w: 0.143, h: 0.061 },
       status: { x: 0.797, y: 0.755, w: 0.595, h: 0.05 },
     };
   }
@@ -1996,7 +2021,7 @@ function contactGeometry(panelLayout) {
     card, tiles, s: 1.44,
     message: { x: 0.06, y: 0.747, w: 0.8, h: 0.231 },
     reply: { x: 0.06, y: 0.995, w: 0.535, h: 0.14 },
-    send: { x: 0.06, y: 1.16, w: 0.244, h: 0.091 },
+    send: { x: 0.06, y: 1.16, w: 0.21, h: 0.082 },
     status: { x: 0.06, y: 1.26, w: 0.63, h: 0.052 },
   };
 }
@@ -2022,7 +2047,7 @@ function drawContactPage(ctx, geo, unit) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = font(700, 0.024 * geo.s * unit);
-  ctx.fillText('Send  →', (x + w / 2) * unit, (y + h / 2) * unit);
+  centeredText(ctx, 'Send', (x + w / 2) * unit, (y + h / 2) * unit);
 }
 
 const COPY_MARK = new Path2D('M5 5H15V15H5Z M3 11H1V1H11V3');
@@ -2058,7 +2083,7 @@ function drawCardActions(ctx, w, h) {
     ctx.restore();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = font(600, h * 0.044);
+    ctx.font = font(500, h * 0.043);
     ctx.fillText(tile.label, cx, box.y + h * 0.262);
   });
 }
@@ -2232,8 +2257,11 @@ function cardBase(ctx, w, h, from, to) {
   body.addColorStop(1, to);
   ctx.fillStyle = body;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
-  for (let y = 0; y < h; y += 10) ctx.fillRect(0, y, w, 1);
+  const light = ctx.createRadialGradient(w * 0.27, 0, 0, w * 0.27, 0, h * 0.78);
+  light.addColorStop(0, 'rgba(148, 187, 255, .22)');
+  light.addColorStop(1, 'rgba(39, 78, 150, 0)');
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, w, h);
   // A soft diagonal shine.
   const shine = ctx.createLinearGradient(w * 0.15, 0, w * 0.55, h);
   shine.addColorStop(0, 'rgba(255, 255, 255, 0)');
@@ -2256,7 +2284,7 @@ function fitFont(ctx, text, weight, px, maxWidth) {
 
 // The front carries all four contact actions. Both faces rotate around the same pivot.
 function drawCardFront(ctx, w, h, face) {
-  cardBase(ctx, w, h, '#365696', '#111d3b');
+  cardBase(ctx, w, h, '#233e70', '#0e2042');
   const edge = ctx.createLinearGradient(0, 0, w, h);
   edge.addColorStop(0, '#eff7ff');
   edge.addColorStop(0.35, '#8eb9ff');
@@ -2264,8 +2292,23 @@ function drawCardFront(ctx, w, h, face) {
   edge.addColorStop(1, '#c9dfff');
   roundedRect(ctx, 4, 4, w - 8, h - 8, h * 0.07);
   ctx.strokeStyle = edge;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 2;
   ctx.stroke();
+  // Specular highlights on the polished edge of the glass.
+  for (const [x, y] of [[0.26, 0], [0, 0.42], [0.31, 1], [0.97, 0.94]]) {
+    const glint = ctx.createRadialGradient(w * x, h * y, 0, w * x, h * y, h * 0.25);
+    glint.addColorStop(0, '#ffffff');
+    glint.addColorStop(0.38, '#93bdff');
+    glint.addColorStop(1, 'rgba(92, 148, 255, 0)');
+    ctx.save();
+    ctx.shadowBlur = h * 0.025;
+    ctx.shadowColor = '#70a2ff';
+    ctx.strokeStyle = glint;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.stroke();
+    ctx.restore();
+  }
   const cx = w * 0.788;
   const cy = h * 0.284;
   const r = h * 0.183;
@@ -2302,7 +2345,7 @@ function drawCardFront(ctx, w, h, face) {
   ctx.strokeStyle = 'rgba(143, 180, 255, 0.95)';
   ctx.stroke();
 
-  const left = w * 0.08;
+  const left = w * 0.095;
   const textW = cx - r - left - h * 0.08;
   const [first, ...rest] = CONTACT.name.split(' ');
   ctx.textAlign = 'left';
@@ -2366,14 +2409,27 @@ function revealMaterial(map, uniforms) {
   return material;
 }
 
-function makePageTexture(boxWidth, boxHeight, draw, width = 2048) {
+// Supersample text in the source canvas. Sampling a second, smaller mip level
+// softened fine strokes and rebuilding mipmaps stalled every animated text update.
+function textTexture(texture) {
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.anisotropy = 1;
+  return texture;
+}
+
+function panelResolution() {
+  const pixels = Math.min(innerWidth, innerHeight * 1.65) * Math.min(devicePixelRatio, 2);
+  return MathUtils.clamp(Math.ceil(pixels * 1.75 / 128) * 128, 1920, 3072);
+}
+
+function makePageTexture(boxWidth, boxHeight, draw, width = panelResolution()) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = Math.round((width * boxHeight) / boxWidth);
   const context = canvas.getContext('2d');
-  const texture = new CanvasTexture(canvas);
+  const texture = textTexture(new CanvasTexture(canvas));
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
   const paint = () => {
     context.clearRect(0, 0, canvas.width, canvas.height);
     draw(context, canvas.width, canvas.height, canvas.width / boxWidth);
@@ -2404,6 +2460,23 @@ function listCards(listId) {
 
 // ---- Scene ----------------------------------------------------------------------------------------
 
+// The same prefiltered RoomEnvironment as before, generated once with three.js.
+// Recomputing the reflections on every load tied up WebGL during the portrait.
+async function controllerLighting() {
+  const response = await fetch('/models/controller-room.bin');
+  if (!response.ok) throw new Error('Missing controller lighting');
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  const pixels = new Uint16Array(await new Response(stream).arrayBuffer());
+  if (pixels.length !== 768 * 1024 * 4) throw new Error('Invalid controller lighting');
+  const map = new DataTexture(pixels, 768, 1024);
+  map.type = HalfFloatType;
+  map.mapping = CubeUVReflectionMapping;
+  map.colorSpace = LinearSRGBColorSpace;
+  map.minFilter = map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 export async function createVRScene({ view, image, menu, onLost }) {
   const canvas = document.createElement('canvas');
   canvas.className = 'vr-stage';
@@ -2413,9 +2486,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
   if (!context) throw new Error('WebGL unavailable');
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   renderer.autoClear = false;
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setClearColor(0x000000, 0);
 
+  const lighting = controllerLighting().catch(() => null);
   const gltf = await new GLTFLoader().loadAsync('/models/quest-3-touch-plus-right.glb').catch(error => {
     renderer.dispose();
     renderer.forceContextLoss();
@@ -2464,6 +2539,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let videoMesh = null; // the page's clip, laid over its picture (the picture stays as the poster)
   let mediaMesh = null; // the page's still picture, a plane under the page texture
   let playing = null; // the <video> now playing
+  let pageBoxes = { links: [], media: null };
   let pageFrame = null; // maps page-canvas pixels to panel units: { unit, left, top }
   let pagePaint = null;
   const isProject = id => Boolean(CONTENT[id]?.pages);
@@ -2556,11 +2632,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // real field is hidden, so the browser cannot); from the keyboard it goes to the end.
   function focusField(field, pointed = false) {
     typed = CONTACT.opener.length; // clicking in ends the typing-in
+    const freshGreeting = field === messageField && field.value === CONTACT.opener && document.activeElement !== field;
     field.focus({ preventScroll: true });
     let at = field.value.length;
     const made = ct && (field === messageField ? ct.textures.message : ct.textures.reply);
     const box = ct && (field === messageField ? ct.geo.message : ct.geo.reply);
-    if (pointed && made?.layout) {
+    if (pointed && !freshGreeting && made?.layout) {
       const canvas = made.texture.image;
       const unit = canvas.width / box.w;
       const corner = fromCorner(box.x, box.y);
@@ -2686,6 +2763,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
   }
 
   // The buttons for the current content (and page): the 3D panel draws them, the hidden buttons mirror them.
+  function listControls(paged = true) {
+    return [
+      ...(paged ? [{ id: 'prev', label: 'Previous page of projects', kind: 'arrow' }, { id: 'next', label: 'Next page of projects', kind: 'arrow' }] : []),
+      { id: 'back', label: '‹  Back', kind: 'back' },
+    ];
+  }
+
   function makeItems() {
     const content = CONTENT[contentId];
     let defs;
@@ -2759,10 +2843,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const start = pageIndex * CARDS_PER_PAGE;
       defs = [
         ...content.items.slice(start, start + CARDS_PER_PAGE),
-        ...(listPageCount(contentId) > 1
-          ? [{ id: 'prev', label: 'Previous page of projects', kind: 'arrow' }, { id: 'next', label: 'Next page of projects', kind: 'arrow' }]
-          : []),
-        { id: 'back', label: '‹  Back', kind: 'back' },
+        ...listControls(listPageCount(contentId) > 1),
       ];
     } else {
       defs = content.back ? [...content.items, { id: 'back', label: '‹  Back', kind: 'back' }] : content.items;
@@ -2814,11 +2895,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
   }
 
   const scene = new Scene();
-  const environment = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = environment.fromScene(room, 0.04).texture;
-  room.dispose();
-  environment.dispose();
+  scene.environment = await lighting;
+  if (!scene.environment) {
+    const fill = new DirectionalLight(0xc6dcff, 1.6);
+    fill.position.set(2, -1, 2);
+    scene.add(fill);
+  }
   scene.environmentIntensity = 0.55;
   const key = new DirectionalLight(0xfff4e6, 0.9);
   key.position.set(-2, 3, 2);
@@ -2883,7 +2965,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let layout = LAYOUTS.wide;
   let panelBaseY = PANEL_Y;
   let panelShift = 0;
-  let panelShiftTarget = 0;
+
   let panelParts = [];
   const buttonRects = []; // panel-local rectangles for hit testing
 
@@ -3012,6 +3094,68 @@ export async function createVRScene({ view, image, menu, onLost }) {
     return entry;
   }
 
+  function panelBackground(id, name, index = 0) {
+    const shape = LAYOUTS[name];
+    const content = CONTENT[id];
+    const width = id === 'menu' ? 1536 : panelResolution();
+    const draw = () => ({ texture: textTexture(makeTexture(width, width * shape.height / shape.width, (ctx, w, h) => {
+      drawPanel(ctx, w, h, shape, content);
+      const group = id === 'projects' && PROJECT_GROUPS[index];
+      if (group && shape.width > 1) {
+        ctx.fillStyle = '#c6daff';
+        fitText(ctx, group.title, w / 2, h * 0.081, w * 0.016, 600, w * 0.38, 'center');
+      }
+      if (content.list && listPageCount(id) > 1) drawListFooter(ctx, w, h, shape, index, listPageCount(id));
+    })) });
+    if (content.pages) return draw().texture;
+    return keep(`panel:${name}:${id}:${index}`, draw).texture;
+  }
+
+  // Reuse both states of the menu and gallery controls, including their GPU uploads.
+  function controlTexture(name, item, hovered, width, height) {
+    const key = [name, item.id, item.label, item.disabled, hovered, width, height].join(':');
+    return keep(key, () => ({
+      texture: textTexture(makeTexture(384, 384 * height / width, (ctx, w, h) => drawButton(ctx, w, h, item, hovered))),
+    })).texture;
+  }
+
+  // Reserve only the most recently pointed-at page. Each cached drawing owns its
+  // link and media rectangles so warming a page cannot move the live hit targets.
+  let prepared = null;
+  function projectTexture(id, name, index) {
+    const key = `${id}:${name}:${index}`;
+    if (prepared?.key === key) {
+      const result = prepared;
+      prepared = null;
+      return result;
+    }
+    const shape = LAYOUTS[name];
+    const boxes = {};
+    const made = makePageTexture(shape.width, shape.height, (ctx, w, h, unit) => {
+      drawProjectPage(ctx, w, h, shape, CONTENT[id], index, unit, boxes);
+    });
+    return { ...made, key, boxes };
+  }
+
+  function prepareProject(id, name) {
+    if (lost || prepared?.key === `${id}:${name}:0`) return;
+    const page = CONTENT[id].pages[0];
+    if (page.image && !loadImage(page.image).ready) return;
+    prepared?.texture.dispose();
+    prepared?.background.dispose();
+    prepared = projectTexture(id, name, 0);
+    prepared.background = panelBackground(id, name);
+    renderer.initTexture(prepared.background);
+    if (page.video && !reducedMotion.matches) loadVideo(page.video);
+    renderer.initTexture(prepared.texture);
+  }
+
+  function previewHighlight(name, width, height) {
+    return keep(`preview-glow:${name}:${height}`, () => ({
+      texture: makeTexture(320, 320 * height / width, (ctx, w, h) => drawButton(ctx, w, h, { kind: 'preview' }, true)),
+    })).texture;
+  }
+
   // Paint each screenshot once per grid shape. A late load only updates its own cached texture.
   function galleryTexture(card, grid, tall) {
     return keep(`preview:${card.id}:${tall}:${grid.height}`, () => {
@@ -3058,12 +3202,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const page = { heading: content.sheet.heading, lead: content.sheet.lead, links: content.sheet.links, equalLinks: true };
       let boxes = [];
       const made = makePageTexture(panelLayout.width, panelLayout.height, (ctx, w, h, unit) => {
-        pageBoxes.links = [];
+        boxes = [];
         const rect = { x: geo.side.x * unit, y: geo.side.y * unit, w: geo.side.w * unit, h: geo.side.h * unit };
         let scale = panelLayout.width > 1 ? 1.1 : 1.5;
         while (scale > 0.6 && flowPage(ctx, page, null, rect, unit, scale, false) > rect.h) scale -= 0.05;
-        flowPage(ctx, page, null, rect, unit, scale, true);
-        boxes = pageBoxes.links;
+        flowPage(ctx, page, null, rect, unit, scale, true, boxes);
       });
       made.boxes = boxes;
       return made;
@@ -3071,9 +3214,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const image = loadImage(content.sheet.image);
     const map = image.ready
       ? keep(`sheet-map:${content.sheet.image}`, () => {
-        const texture = new Texture(image.img);
+        const texture = textTexture(new Texture(image.img));
         texture.colorSpace = SRGBColorSpace;
-        texture.anisotropy = 8;
         texture.needsUpdate = true;
         return { texture };
       }).texture
@@ -3120,9 +3262,30 @@ export async function createVRScene({ view, image, menu, onLost }) {
       }
       return made;
     });
+    const rim = keep('contact-rim', () => makePageTexture(CARD_ASPECT, 1, (ctx, w, h) => {
+      roundedRect(ctx, 3, 3, w - 6, h - 6, h * 0.07);
+      const edge = ctx.createLinearGradient(0, 0, w * 0.32, h);
+      for (const [at, color] of [[0, '#8db9ff'], [0.18, '#385c9b'], [0.37, '#e5f5ff'],
+        [0.45, '#72a5ff'], [0.7, '#24467c'], [0.82, '#a1caff'], [1, '#172e5e']]) {
+        edge.addColorStop(at, color);
+      }
+      ctx.fillStyle = edge;
+      ctx.fill();
+      ctx.strokeStyle = '#8cb2ee';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }, 768));
+    const shadow = keep('contact-shadow', () => makePageTexture(1, 1, (ctx, w, h) => {
+      const shade = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      shade.addColorStop(0, 'rgba(2, 9, 30, .98)');
+      shade.addColorStop(0.55, 'rgba(2, 9, 30, .64)');
+      shade.addColorStop(1, 'rgba(2, 9, 30, 0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
+    }, 128));
     const front = card('front', drawCardFront, face);
     const back = card('back', drawCardBack, qr);
-    return { geo, page, message, reply, status, front, back };
+    return { geo, page, message, reply, status, rim, shadow, front, back };
   }
 
   function buildContact() {
@@ -3153,6 +3316,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
     panelGroup.add(tilt);
     const flip = new Group();
     tilt.add(flip);
+    const shadow = plane({
+      x: geo.card.x - geo.card.w * 0.13, y: geo.card.y + geo.card.h * 0.92,
+      w: geo.card.w * 1.26, h: geo.card.h * 0.19,
+    }, textures.shadow.texture);
     const face = (texture, back) => {
       const mesh = new Mesh(new PlaneGeometry(geo.card.w, geo.card.h), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0 }));
       mesh.renderOrder = 1.6;
@@ -3161,7 +3328,18 @@ export async function createVRScene({ view, image, menu, onLost }) {
       panelParts.push(mesh);
       return mesh;
     };
+    // Thin polished layers follow the face through its turn, including the QR side.
+    const rims = [];
+    for (const back of [false, true]) {
+      for (let depth = 1; depth <= 3; depth++) {
+        const rim = face(textures.rim.texture, back);
+        rim.position.set(-0.004 * depth, -0.003 * depth, (back ? 1 : -1) * 0.005 * depth);
+        rim.renderOrder = 1.6 - depth * 0.01;
+        rims.push(rim);
+      }
+    }
     ct = {
+      shadow, rims,
       geo,
       textures,
       message: plane(geo.message, textures.message.texture),
@@ -3179,34 +3357,86 @@ export async function createVRScene({ view, image, menu, onLost }) {
     syncContactFields();
   }
 
-  // While the menu is idle, make the timeline's and the resume's textures for this screen's panel shape,
-  // upload them and compile the draw-in shader, so the zoom never waits for any of it.
+  // One upload per idle callback. Never queue unrelated GPU work mid-zoom.
   let warmed = '';
+  function* warmSteps(shape) {
+    const panelLayout = LAYOUTS[shape];
+    const tall = shape === 'detail-tall';
+    const name = tall ? 'gallery-tall' : 'gallery-wide';
+    const grid = galleryGrid(LAYOUTS[name], true);
+    const cards = CONTENT.projects.items;
+    loadImage(CONTENT[cards[0].id].pages[0].image);
+    const sheetImage = loadImage(CONTENT.resume.sheet.image);
+    for (const card of cards.slice(0, CARDS_PER_PAGE)) loadImage(projectPreview(card.id).image);
+    loadImage(CONTACT.face);
+    loadImage(CONTACT.qr.image);
+    if (!running) {
+      // Force first-use shader and model uploads on a tiny hidden viewport.
+      renderer.setViewport(0, 0, 2, 2);
+      renderer.render(scene, leftEye);
+      renderer.render(maskScene, maskCamera);
+      yield;
+    }
+    renderer.initTexture(panelBackground('projects', name));
+    yield;
+    const arrow = (tall ? ARROW_SIZE : 0.075) * ARROW_MARGIN;
+    for (const item of listControls()) {
+      const back = item.kind === 'back';
+      item.disabled = item.id === 'prev';
+      for (const hover of [false, true]) {
+        renderer.initTexture(controlTexture(name, item, hover, back ? grid.backW : arrow, back ? grid.backH : arrow));
+      }
+      yield;
+    }
+    renderer.initTexture(previewHighlight(name, grid.width, grid.height));
+    yield;
+    for (const card of cards.slice(0, CARDS_PER_PAGE)) {
+      renderer.initTexture(galleryTexture(card, grid, tall));
+      yield;
+    }
+    if (!running) keepPrograms();
+    yield;
+    if (!running) prepareProject(cards[0].id, shape);
+    yield;
+    const { lines, highlight } = timelineTextures(panelLayout);
+    const { side, map } = sheetTextures(panelLayout, CONTENT.resume);
+    if (!map) sheetImage.promise.then(() => idle(() => {
+      if (sheetImage.ready && !lost) renderer.initTexture(sheetTextures(panelLayout, CONTENT.resume).map);
+    }));
+    for (const texture of [lines.texture, highlight.texture, side.texture, map]) {
+      if (texture) renderer.initTexture(texture);
+      yield;
+    }
+    const skills = skillsTextures(LAYOUTS[tall ? shape : 'skills-wide']);
+    for (const layer of [skills.back, skills.threads, skills.cards, skills.lit, skills.overlay, skills.chip]) {
+      renderer.initTexture(layer.texture);
+      yield;
+    }
+    const contact = contactTextures(panelLayout);
+    for (const layer of [contact.page, contact.message, contact.reply, contact.status, contact.rim, contact.shadow, contact.front, contact.back]) {
+      renderer.initTexture(layer.texture);
+      yield;
+    }
+    for (const card of cards.slice(CARDS_PER_PAGE)) {
+      renderer.initTexture(galleryTexture(card, grid, tall));
+      yield;
+    }
+  }
+
   function warmUp() {
     const shape = innerWidth / innerHeight > 1.05 ? 'detail-wide' : 'detail-tall';
     if (warmed === shape || lost) return;
-    const panelLayout = LAYOUTS[shape];
-    const sheetImage = loadImage(CONTENT.resume.sheet.image);
-    if (!sheetImage.ready) {
-      sheetImage.promise.then(() => idle(warmUp));
-      return;
-    }
     warmed = shape;
-    const tall = shape === 'detail-tall';
-    const gallery = LAYOUTS[tall ? 'gallery-tall' : 'gallery-wide'];
-    const grid = galleryGrid(gallery, listPageCount('projects') > 1);
-    for (const card of CONTENT.projects.items.slice(0, CARDS_PER_PAGE)) {
-      renderer.initTexture(galleryTexture(card, grid, tall));
-    }
-    const { lines, highlight } = timelineTextures(panelLayout);
-    const { side, map } = sheetTextures(panelLayout, CONTENT.resume);
-    const skills = skillsTextures(LAYOUTS[shape === 'detail-wide' ? 'skills-wide' : shape]);
-    const skillLayers = [skills.back, skills.threads, skills.cards, skills.lit, skills.overlay, skills.chip].map(made => made.texture);
-    const contact = contactTextures(panelLayout);
-    const contactLayers = [contact.page, contact.message, contact.reply, contact.status, contact.front, contact.back].map(made => made.texture);
-    for (const texture of [lines.texture, highlight.texture, side.texture, map, ...skillLayers, ...contactLayers]) if (texture) renderer.initTexture(texture);
-    if (!running) keepPrograms(); // it draws on the canvas, so only while the menu is not showing
-    else warmed = '';
+    const steps = warmSteps(shape);
+    const advance = () => {
+      if (lost || warmed !== shape) return;
+      if (zoom && zoom.progress < 1) {
+        setTimeout(advance, 100);
+        return;
+      }
+      if (!steps.next().done) idle(advance);
+    };
+    advance();
   }
 
   // three.js frees a shader program as soon as no material uses it, so a program compiled ahead of time
@@ -3219,9 +3449,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
     programsKept = true;
     const dummy = makeTexture(4, 4, ctx => ctx.fillRect(0, 0, 4, 4));
     const keepScene = new Scene();
+    // sRGB video uses a different shader than the still underneath it.
+    const video = new VideoTexture(document.createElement('video'));
+    video.colorSpace = SRGBColorSpace;
     for (const material of [
       revealMaterial(dummy, { reveal: { value: 1 }, axis: { value: 0 } }),
       new MeshBasicMaterial({ map: dummy, alphaMap: dummy, transparent: true, depthWrite: false }),
+      new MeshBasicMaterial({ map: video, alphaMap: dummy, transparent: true, depthWrite: false }),
       new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
     ]) {
       material.opacity = 0; // drawn once, invisibly
@@ -3239,7 +3473,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     renderer.render(keepScene, leftEye);
     renderer.clear();
   }
-  const idle = fn => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 300));
+  const idle = fn => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 32));
 
   function buildTimeline() {
     const geo = timelineGeometry(layout);
@@ -3278,7 +3512,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
     if (geo.intro) {
       const introHeight = 0.24;
-      const { texture } = keep('timeline-intro', () => ({ texture: makeTexture(1024, (1024 * introHeight) / geo.intro.w, (ctx, w, h) => drawTimelineIntro(ctx, w, h, w / geo.intro.w)) }));
+      const { texture } = keep('timeline-intro', () => makePageTexture(geo.intro.w, introHeight, drawTimelineIntro, 1536));
       tl.intro = plane(texture, geo.intro.w, introHeight, 1.3, 0.006);
       const at = fromCorner(geo.intro.x + geo.intro.w / 2, geo.intro.y + introHeight / 2);
       tl.intro.position.x = at.x;
@@ -3289,11 +3523,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const card = geo.card;
     const { texture } = keep(`timeline-card-${layoutName}`, () => {
       const canvas = document.createElement('canvas');
-      canvas.width = 1024;
-      canvas.height = Math.round((1024 * card.h) / card.w);
-      const made = new CanvasTexture(canvas);
+      canvas.width = 1280;
+      canvas.height = Math.round((canvas.width * card.h) / card.w);
+      const made = textTexture(new CanvasTexture(canvas));
       made.colorSpace = SRGBColorSpace;
-      made.anisotropy = 8;
       return { texture: made };
     });
     const canvas = texture.image;
@@ -3498,8 +3731,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Back to front: boxes and rows, faint threads, the (opaque) cards, the overlay, lit threads, the chip.
     sk.back = add(w, h, 1.2, 0.004, basic(textures.back.texture));
     sk.threads = add(w, h, 1.22, 0.0045, revealMaterial(textures.threads.texture, uniforms));
-    // Lit threads run over the cards, all the way to their project (the owner's request); faint ones stay behind.
-    sk.lit = add(w, h, 1.37, 0.0067, revealMaterial(textures.lit.texture, uniforms));
+    // Keep the two-column labels readable when many connections are highlighted.
+    sk.lit = add(w, h, geo.mirror ? 1.37 : 1.26, 0.005, revealMaterial(textures.lit.texture, uniforms));
     sk.cards = add(w, h, 1.3, 0.006, basic(textures.cards.texture));
     sk.overlay = add(w, h, 1.35, 0.0065, basic(textures.overlay.texture));
     sk.chip = add(geo.chip.w, geo.chip.h, 1.4, 0.007, basic(textures.chip.texture));
@@ -3670,14 +3903,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const content = CONTENT[contentId];
     layout = LAYOUTS[name];
     const listPaged = Boolean(content.list) && pageCount() > 1;
-    const baseWidth = 1024;
     const background = new Mesh(
       new PlaneGeometry(layout.width, layout.height),
       new MeshBasicMaterial({
-        map: makeTexture(baseWidth, baseWidth * layout.height / layout.width, (ctx, w, h) => {
-          drawPanel(ctx, w, h, layout, content);
-          if (listPaged) drawListFooter(ctx, w, h, layout, pageIndex, pageCount());
-        }),
+        map: prepared?.key === `${contentId}:${name}:${pageIndex}` ? prepared.background : panelBackground(contentId, name, pageIndex),
         transparent: true,
         depthWrite: false,
       }),
@@ -3698,10 +3927,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const boxWidth = layout.width;
       const boxHeight = layout.height;
       const page = content.pages[pageIndex];
-      const index = pageIndex;
-      const { texture, paint } = makePageTexture(boxWidth, boxHeight, (ctx, w, h, unit) => {
-        drawProjectPage(ctx, w, h, layout, content, index, unit);
-      });
+      const { texture, paint, boxes } = projectTexture(contentId, name, pageIndex);
+      pageBoxes = boxes;
       pageMesh = new Mesh(
         new PlaneGeometry(boxWidth, boxHeight),
         new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
@@ -3743,9 +3970,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
         let map;
         if (item.kind === 'node') map = keep(`node:${item.entry}:${hovered}`, () => ({ texture: paint() })).texture;
         else if (item.kind === 'preview') map = hovered
-          ? keep(`preview-glow:${name}:${height}`, () => ({ texture: paint() })).texture
+          ? previewHighlight(name, width, height)
           : galleryTexture(item, grid, layout.columns === 2);
-        else map = paint();
+        else if (!item.kind || item.kind === 'back' || item.kind === 'arrow') {
+          map = controlTexture(name, item, hovered, width, height);
+        } else map = paint();
         const mesh = new Mesh(
           new PlaneGeometry(width, height),
           new MeshBasicMaterial({
@@ -3808,10 +4037,10 @@ export async function createVRScene({ view, image, menu, onLost }) {
         // Previous / next flank the page counter at the bottom centre (the controller covers the corners).
         // A wide project page has them at the bottom left, beside "1 / 3" and the next page's heading.
         const pagerLeft = item.page && layout.width > 1;
-        const size = pagerLeft ? PAGER_ARROW : grid && layout.width > 1 ? 0.058 : ARROW_SIZE;
+        const size = pagerLeft ? PAGER_ARROW : grid && layout.width > 1 ? 0.075 : ARROW_SIZE;
         const x = pagerLeft
           ? -layout.width / 2 + 0.06 + size / 2 + (item.id === 'next' ? size + 0.012 : 0)
-          : (item.id === 'next' ? 1 : -1) * (grid ? 0.15 : 0.21);
+          : (item.id === 'next' ? 1 : -1) * (grid && layout.width < 1 ? 0.15 : 0.21);
         const footerY = grid ? GALLERY_FOOTER / 2 : PAGE_BOTTOM + PAGE_FOOTER / 2;
         const y = pagerLeft ? layout.height / 2 - PAGER_Y : -layout.height / 2 + footerY;
         item.idle = make(false, 2, size * ARROW_MARGIN, size * ARROW_MARGIN);
@@ -3893,10 +4122,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
         // The back pill sits in the header, right-aligned. On wide panels it widens for a longer list name;
         // on tall (phone) panels the title needs the room, so the label shrinks to fit instead.
         const scale = content.pages ? 0.9 : 1;
-        const w = grid ? (layout.width > 1 ? 0.117 : 0.19) : scale * (layout.width > 1 ? 0.18 : 0.22);
-        const h = grid ? (layout.width > 1 ? 0.043 : 0.074) : scale * (layout.width > 1 ? 0.06 : 0.085);
+        const w = grid ? grid.backW : scale * (layout.width > 1 ? 0.18 : 0.22);
+        const h = grid ? grid.backH : scale * (layout.width > 1 ? 0.06 : 0.085);
         const x = layout.width / 2 - pad - w / 2;
-        const y = layout.height / 2 - layout.header * 0.55;
+        const header = content.pages && layout.width > 1 ? LAYOUTS['gallery-wide'].header : layout.header;
+        const y = layout.height / 2 - header * 0.55;
         item.idle = make(false, 2, w, h);
         item.glow = make(true, 3, w, h);
         item.base = new Vector3(x, y, 0.012);
@@ -3994,7 +4224,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   const tip = new Vector3();
   const hit = new Vector3();
   const local = new Vector3();
-  const localTip = new Vector3();
+  const eye = new Vector3();
   const targetRotation = new Quaternion();
   const handRotation = new Quaternion();
   const direction = new Vector3();
@@ -4009,12 +4239,13 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // Experience: the logo the ray has bent onto. It holds while the aim stays near it (SNAP_RELEASE,
   // panel units), even off the logo, until the aim reaches another button or moves well away.
   let snapItem = null;
-  const SNAP_RELEASE = 0.11;
+  const SNAP_RELEASE = 0.13; // 18% more travel after catching a logo
   let bendAmount = 0; // 0 straight .. 1 fully on the logo, eased
   const snapEnd = new Vector3(); // where the bent ray ends (kept after a release, so it eases back)
   const curveEnd = new Vector3();
   const rayControl = new Vector3();
   const rayInverse = new Quaternion();
+  let warmingCard = null;
   let focusedItem = null;
   let pressedItem = null;
   let pressValue = 0;
@@ -4031,6 +4262,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // The Projects zoom: { u: 0..1 how far the right lens has grown, grow, rects: both lenses as they are now }.
   // Null while the headset is at rest. Supplied by project-page.js, which also zooms the artwork.
   let zoom = null;
+  let zoomPanel = null;
   let coverScreen = false; // the zoomed lens fills the whole screen, so no lens shape to cut
   let viewAspect = 1.2;
   let panelFit = 1;
@@ -4043,10 +4275,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
   let releaseTimer = 0;
   let rayHoldTimer = 0;
 
-  function layoutScene() {
+  // A still pointer stays at the same fraction of the glass during a zoom, even
+  // across the menu/content swap. Fresh pointer input returns to direct aiming.
+  let anchored = false;
+  function layoutScene(followPanel = false) {
+    const half = TAN_HALF_FOV * PANEL_DISTANCE;
+    const u = (aim.u * half * viewAspect - panelShift) / (layout.width * panelFit);
+    const v = (aim.v * half - panelBaseY) / (layout.height * panelFit);
     const width = innerWidth;
     const height = innerHeight;
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = width < 760 ? 2 : Math.min(devicePixelRatio, 2);
     const sizeChanged = `${width}x${height}@${ratio}` !== sizeKey;
     if (sizeChanged) {
       // Resizing clears the canvas, so only do it when something actually changed.
@@ -4075,30 +4313,38 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // zoomed viewport's units.
     const halfHeight = TAN_HALF_FOV * PANEL_DISTANCE;
     const fit = height / 2 / rects[1].ry;
-    const widthLimit = gallery ? 0.92 * 0.95 : 0.92;
-    const screenFit = Math.min((halfHeight * screenAspect * 2 * widthLimit) / layout.width, (halfHeight * 2 * 0.9) / layout.height);
-    panelFit = 1 + (Math.min(1, screenFit * fit) - 1) * blend;
-    // The controller eases to a fixed on-screen size, nudged right and down once zoomed.
-    // On a phone, a project's pages are text; a smaller controller leaves more of them readable.
-    // Contact's buttons fill more of the panel, so there the controller is smaller and further right.
-    const screenHand = screenAspect > 1 ? (isContact(contentId) ? 0.62 : 0.85) : isProject(contentId) || isTimeline(contentId) || isSheet(contentId) || isSkills(contentId) || isContact(contentId) ? 0.42 : 0.6;
-    handScale = 1 + (screenHand * fit - 1) * blend;
+    const projects = zoomPanel === 'projects';
+    const heightLimit = projects && widePanel ? 0.88 : 0.9;
+    const screenFit = Math.min((halfHeight * screenAspect * 2 * 0.92) / layout.width, (halfHeight * 2 * heightLimit) / layout.height);
+    // Interpolate the apparent width, so switching grids at 40% doesn't enlarge the glass in one frame.
+    const menuLayout = lensWidth >= 280 ? LAYOUTS.wide : LAYOUTS.tall;
+    const startFit = menuLayout.width / (layout.width * (zoom?.grow ?? 1));
+    panelFit = MathUtils.lerp(startFit, screenFit * fit, blend);
+    // The same projected size in every section. The stereo menu also has to fit inside a lens.
+    const screenHand = screenAspect > 1 ? 0.85 : 0.5;
+    handScale = Math.min(MathUtils.lerp(0.76, 1, blend), screenHand * fit);
     model.scale.setScalar(tune.scale * handScale);
-    const nudge = (0.03 * fit * blend);
-    const right = gallery ? (widePanel ? 0.08 : 0.054) : isSkills(contentId) ? 0.046 : isContact(contentId) ? 0.04 : 0;
-    // When the gallery fills the width, park the hand by the footer, clear of the last screenshot.
-    const galleryDrop = widePanel
+    const nudge = 0.03 * fit * blend;
+    const right = projects ? (screenAspect > 1.05 ? 0.08 : 0.054) : zoomPanel === 'skills' ? 0.046 : 0;
+    const galleryDrop = screenAspect > 1.05
       ? 0.15 * MathUtils.clamp((1.88 - screenAspect) / 0.18, 0, 1)
-      : MathUtils.clamp((screenAspect - 0.4) * 0.56, 0.04, 0.155);
-    const drop = gallery ? galleryDrop : isContact(contentId) && widePanel ? 0.07 : 0;
+      : MathUtils.clamp((screenAspect - 0.4) * 0.56 + 0.045, 0.075, 0.155);
+    let drop = projects ? galleryDrop : 0;
+    if (screenAspect > 1.05 && zoomPanel === 'skills') drop = 0.08;
+    if (screenAspect > 1.05 && zoomPanel === 'contact') drop = 0.055;
     handBase.set(
-      HAND.x + ((HAND.x * screenAspect / 1.2) * fit - HAND.x) * blend + (nudge + right * fit * blend) * screenAspect,
+      HAND.x - 0.024 * (1 - blend) + ((HAND.x * screenAspect / 1.2) * fit - HAND.x) * blend + (nudge + right * fit * blend) * screenAspect,
       HAND.y + (HAND.y * fit - HAND.y) * blend - nudge - drop * fit * blend,
       HAND.z,
     );
-    panelBaseY = gallery && !widePanel ? Math.min(0.18 * panelFit, Math.max(0, halfHeight * fit * 0.94 - layout.height * panelFit / 2)) : PANEL_Y;
-    const shift = gallery ? (widePanel ? -0.075 : -0.025) : isSkills(contentId) && widePanel ? -0.05 : 0;
-    panelShiftTarget = shift * panelFit;
+    panelBaseY = projects && !widePanel ? Math.min(0.115 * panelFit, Math.max(0, halfHeight * fit * 0.94 - layout.height * panelFit / 2)) * blend : PANEL_Y;
+    const shift = projects ? (widePanel ? -0.034 : -0.012) : zoomPanel === 'skills' && widePanel ? -0.085 : 0;
+    panelShift = shift * panelFit * blend;
+    if (followPanel) {
+      aim.u = (u * layout.width * panelFit + panelShift) / (half * viewAspect);
+      aim.v = (v * layout.height * panelFit + panelBaseY) / half;
+      anchored = aimMode === 'mouse';
+    }
 
     for (const [camera, sign] of [[leftEye, -1], [rightEye, 1]]) {
       const eye = sign * HALF_EYE * (1 - blend);
@@ -4115,6 +4361,8 @@ export async function createVRScene({ view, image, menu, onLost }) {
   // direct, so the ray ends under the pointer. Across the nose bridge it sweeps smoothly from one
   // edge to the other instead of jumping.
   function setAimFromPointer(x, y) {
+    if (anchored && aimMode === 'mouse' && pointer.x === x && pointer.y === y) return;
+    anchored = false;
     pointer.x = x;
     pointer.y = y;
     pointer.known = true;
@@ -4131,7 +4379,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Zoomed into the right lens it is the only view that matters, so the ray ends under the pointer.
     // While the lens zooms the two mappings blend by how far it has grown, so the controller can still
     // be aimed mid-zoom (the owner's request, 2026-12-02) without jumping when the zoom starts or ends.
-    // Aim only changes when the pointer moves, so a still pointer keeps the controller still.
+    // Between pointer events the aim follows the panel as the lens zooms.
     const w = zoom ? MathUtils.clamp(zoom.u, 0, 1) : 0;
     if (w > 0) {
       u += ((x - b.cx) / b.rx - u) * w;
@@ -4564,13 +4812,14 @@ export async function createVRScene({ view, image, menu, onLost }) {
     aimPoint.set(aim.u * half * viewAspect, aim.v * half, -PANEL_DISTANCE);
     panelGroup.updateMatrixWorld(true);
     inverse.copy(panelGroup.matrixWorld).invert();
-    localTip.copy(tip).applyMatrix4(inverse);
+    // Intersect the viewing ray with the panel. A moving hand must not shift the hit.
+    eye.set(0, 0, 0).applyMatrix4(inverse);
     local.copy(aimPoint).applyMatrix4(inverse);
-    const travel = localTip.z - local.z;
-    const along = Math.abs(travel) < 1e-6 ? 0 : localTip.z / travel;
+    const travel = eye.z - local.z;
+    const along = Math.abs(travel) < 1e-6 ? 0 : eye.z / travel;
     hit.set(
-      localTip.x + (local.x - localTip.x) * along,
-      localTip.y + (local.y - localTip.y) * along,
+      eye.x + (local.x - eye.x) * along,
+      eye.y + (local.y - eye.y) * along,
       0,
     );
     // The nose bridge between the lenses only moves the ray; it never hovers or selects.
@@ -4619,9 +4868,22 @@ export async function createVRScene({ view, image, menu, onLost }) {
     // Controller pose and aim
     const sway = reducedMotion.matches ? 0 : 1;
     const slide = (1 - presence) ** 2;
-    hand.position.set(handBase.x + 0.35 * slide, handBase.y - 0.32 * slide + Math.sin(time * 1.3) * 0.004 * sway, handBase.z + 0.1 * slide);
+    hand.position.set(
+      handBase.x + 0.35 * slide + Math.sin(time * 0.89) * 0.004 * sway * handScale,
+      handBase.y - 0.32 * slide + Math.sin(time * 1.42) * 0.007 * sway * handScale,
+      handBase.z + 0.1 * slide + Math.cos(time * 1.1) * 0.003 * sway * handScale,
+    );
     updateTip();
     updateHover();
+    const candidate = zoom?.u === 1 && hovered?.kind === 'preview' ? hovered.id : null;
+    if (candidate && candidate !== warmingCard) {
+      idle(() => {
+        if (hovered?.id === candidate && isList(contentId) && zoom?.u === 1) {
+          prepareProject(candidate, layout.width > 1 ? 'detail-wide' : 'detail-tall');
+        }
+      });
+    }
+    warmingCard = candidate;
     // No choosing while the panel zooms (the ray sweeps across it without the visitor moving).
     // Pointing at a timeline logo (for a moment), a skill or a project card chooses it.
     const dwells = (tl && hovered?.kind === 'node') || (sk && !skillHold && (hovered?.kind === 'skill' || hovered?.kind === 'work'));
@@ -4707,12 +4969,12 @@ export async function createVRScene({ view, image, menu, onLost }) {
     }
 
     // Panel + buttons
-    // Skills is dense (thin threads, small type), so its panel follows the aim and breathes less.
-    const calm = sk ? 0.4 : 1;
+    // Keep settled type still on the pixel grid. The controller continues to move.
+    const calm = zoom ? 1 - zoom.u : 1;
     panelGroup.rotation.y = -aim.u * 0.035 * calm;
     panelGroup.rotation.x = aim.v * 0.025 * calm;
-    panelGroup.position.y = panelBaseY + Math.sin(time * 0.9) * 0.006 * sway * calm;
-    panelShift += (panelShiftTarget - panelShift) * (reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 6));
+    panelGroup.position.y = panelBaseY;
+
     panelGroup.position.x = panelShift;
     panelGroup.scale.setScalar(panelFit * (0.94 + 0.06 * presence));
     for (const item of items) {
@@ -4793,18 +5055,20 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const ny = pointing ? MathUtils.clamp((hit.y - ct.cy) / (ct.geo.card.h / 2), -1, 1) : 0;
       const k = 1 - Math.exp(-dt * 10);
       const wide = layout.width > 1;
-      ct.tiltY += ((wide ? 0.12 : 0) + nx * 0.085 - ct.tiltY) * k;
-      ct.tiltX += (-ny * 0.08 - ct.tiltX) * k;
+      ct.tiltY += ((wide ? 0.265 : 0) + nx * 0.075 - ct.tiltY) * k;
+      ct.tiltX += ((wide ? 0.115 : 0) - ny * 0.08 - ct.tiltX) * k;
       const goal = cardFlipped ? 1 : 0;
       cardFlip = reducedMotion.matches ? goal : cardFlip + (goal - cardFlip) * (1 - Math.exp(-dt * 7));
       if (Math.abs(goal - cardFlip) < 0.001) cardFlip = goal;
       // It rises edge-on from below, turning to face the visitor.
       const rise = 1 - (1 - cardRise) ** 3;
-      ct.tilt.rotation.set(ct.tiltX + (1 - rise) * 1.35, ct.tiltY, wide ? -0.035 : 0);
+      ct.tilt.rotation.set(ct.tiltX + (1 - rise) * 1.35, ct.tiltY, wide ? -0.02 : 0);
       ct.tilt.position.y = ct.cy - (1 - rise) * 0.12;
       ct.tilt.scale.setScalar(1 + (cardItem?.hover ?? 0) * 0.025);
       ct.flip.rotation.y = Math.PI * cardFlip;
       const cardShown = shown * Math.min(1, cardRise * 3);
+      ct.shadow.material.opacity = cardShown * Math.abs(Math.cos(Math.PI * cardFlip));
+      for (const rim of ct.rims) rim.material.opacity = cardShown;
       ct.front.material.opacity = cardShown;
       ct.back.material.opacity = cardShown;
     }
@@ -4822,8 +5086,9 @@ export async function createVRScene({ view, image, menu, onLost }) {
       const snapped = snapItem !== null && hovered === snapItem;
       // `end` is where the straight ray (the controller's own aim) meets the panel. Bent, the ray
       // leaves along that line and curves onto the logo it holds.
-      end.set(hit.x, hit.y, 0.03 + (hovered && !snapped ? hovered.hover * 0.045 : 0)).applyMatrix4(panelGroup.matrixWorld);
-      if (snapped) snapEnd.set(snapItem.rect.x, snapItem.rect.y, 0.03).applyMatrix4(panelGroup.matrixWorld);
+      end.copy(hit).applyMatrix4(panelGroup.matrixWorld);
+      if (snapped) snapEnd.set(snapItem.rect.x, snapItem.rect.y, 0).applyMatrix4(panelGroup.matrixWorld);
+      if (!tl) bendAmount = 0;
       const bendGoal = snapped ? 1 : 0;
       bendAmount = reducedMotion.matches ? bendGoal : bendAmount + (bendGoal - bendAmount) * (1 - Math.exp(-dt * 18));
       if (bendAmount < 0.002) bendAmount = 0;
@@ -4835,13 +5100,16 @@ export async function createVRScene({ view, image, menu, onLost }) {
       // The curve's control point P1 sits on the straight ray, so the ray leaves the controller the way it
       // points. A quadratic curve's middle is 0.5 * (P1 - (start + end) / 2) off the straight line; that
       // offset goes to the shader in the ray's own space (its length axis is scaled to 0..1).
-      rayControl.copy(tip).lerp(end, 0.55);
-      rayBend.value.copy(tip).add(curveEnd).multiplyScalar(0.5);
-      // 1.125 rather than the exact 0.5: the curve bows 2.25x as far as a true quadratic would.
-      rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(1.125);
-      rayBend.value.applyQuaternion(rayInverse.copy(ray.quaternion).invert());
-      rayBend.value.z /= length;
-      cursor.position.set(hit.x, hit.y, 0.03 + (hovered ? hovered.hover * 0.045 : 0) + 0.004);
+      if (bendAmount > 0) {
+        rayControl.copy(tip).lerp(end, 0.55);
+        rayBend.value.copy(tip).add(curveEnd).multiplyScalar(0.5);
+        rayBend.value.subVectors(rayControl, rayBend.value).multiplyScalar(1.125);
+        rayBend.value.applyQuaternion(rayInverse.copy(ray.quaternion).invert());
+        rayBend.value.z /= length;
+      } else {
+        rayBend.value.set(0, 0, 0);
+      }
+      cursor.position.copy(hit);
       cursor.scale.setScalar(hovered ? 0.8 : 1);
     }
 
@@ -4868,13 +5136,6 @@ export async function createVRScene({ view, image, menu, onLost }) {
   function fail() {
     const wasRunning = running;
     finishStop();
-    // The flat fallback shows the hidden buttons as they are, so put the main menu's back first (the
-    // panel may have been showing a list, a project or the timeline).
-    try {
-      applyContent('menu');
-    } catch {
-      // the menu buttons stay as they were
-    }
     if (wasRunning) onLost?.();
   }
 
@@ -4902,8 +5163,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
     const resolve = stopResolve;
     stopResolve = null;
     resolve?.();
-    // A warm-up put off because the menu was running happens now.
-    if (!warmed) idle(warmUp);
+    if (!programsKept && !lost) idle(() => { if (!running && !lost) keepPrograms(); });
   }
 
   const resizeObserver = new ResizeObserver(() => { if (running) layoutScene(); });
@@ -4947,6 +5207,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
 
   applyContent('menu');
   buildPanel('wide');
+  await Promise.all([renderer.compileAsync(scene, leftEye), renderer.compileAsync(maskScene, maskCamera)]);
   idle(warmUp);
   addEventListener('resize', () => idle(warmUp));
   canvas.addEventListener('webglcontextlost', event => {
@@ -4982,7 +5243,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
         placeHost();
         sizeKey = '';
         layoutScene();
-        renderer.compile(scene, leftEye);
+        if (!warmed) renderer.compile(scene, leftEye);
       } catch (error) {
         canvas.hidden = true;
         throw error;
@@ -4996,12 +5257,17 @@ export async function createVRScene({ view, image, menu, onLost }) {
       pressTarget = 0;
       pressValue = 0;
       inBridge = false;
+      anchored = false;
       aim.u = DEFAULT_AIM.u;
       aim.v = DEFAULT_AIM.v;
       aimMode = 'mouse';
       // Touch screens only show the ray while the finger is held.
       rayTarget = matchMedia('(hover: none)').matches ? 0 : 1;
-      if (pointer.known && rayTarget) setAimFromPointer(pointer.x, pointer.y);
+      if (pointer.known && rayTarget) {
+        setAimFromPointer(pointer.x, pointer.y);
+        // A click on the entry pill is below the lenses. Start on Projects until the mouse moves.
+        if (layout === LAYOUTS.wide && Math.abs(aim.v) > 0.9) aimAtItem(items[0]);
+      }
       addListeners();
       frameId = requestAnimationFrame(frame);
     },
@@ -5018,7 +5284,7 @@ export async function createVRScene({ view, image, menu, onLost }) {
       focusedItem = null;
       pressedItem = null;
       pressTarget = 0;
-      if (running) layoutScene();
+      if (running) layoutScene(true);
     },
     // Escape, scroll up (on a project's first page) and a downward flick call this first: inside a project it goes back to the list
     // (or the timeline) it came from and returns true; anywhere else it does nothing and returns false.
@@ -5046,10 +5312,11 @@ export async function createVRScene({ view, image, menu, onLost }) {
       return scrollSheet(step);
     },
     // Follow the Projects zoom of the artwork: the panel and controller zoom with the right lens.
-    setZoom(state) {
+    setZoom(state, section) {
       zoom = state;
+      zoomPanel = state ? section : null;
       if (!running) return;
-      layoutScene();
+      layoutScene(true);
     },
     stop() {
       if (!running) return Promise.resolve();

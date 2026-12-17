@@ -52,8 +52,8 @@ export const EXPERIENCE = [
     branch: { from: 0.165, to: 0.345 },
     logo: { image: '/img/experience/parallax-labs.webp', cover: true },
     card: {
-      kicker: 'Internship · Jun – Jul 2023',
-      title: 'Game Development Intern',
+      kicker: 'Jun – Jul 2023',
+      title: 'Game Development',
       org: 'Parallax Labs · Mumbai',
       bullets: [
         'Worked on Brightness: a slider in the headset that dims a real bulb',
@@ -80,15 +80,16 @@ export const EXPERIENCE = [
   {
     id: 'realms-25',
     name: 'Realms’25',
-    years: '2025',
+    years: 'Feb 2025',
     t: 0.52,
     lane: -1,
-    branch: { from: 0.47, to: 0.57 }, // month not known yet: kept clear of Youth Buzz
-    logo: { icon: 'trophy' },
+    branch: { from: 0.47, to: 0.57 },
+    logo: { image: '/img/experience/kjsce.svg', icon: 'trophy' },
     card: {
-      kicker: 'Hackathon · 2025',
+      kicker: 'XR Hackathon · Feb 2025',
       title: 'Realms’25: Winner',
-      org: 'VR fitness gamification · Meta Quest 3',
+      org: 'K J Somaiya College of Engineering · Vidyavihar, Mumbai',
+      bullets: ['Won with FitVerse, a VR boxing game for Meta Quest 3'],
       projects: ['project-fitverse'],
     },
   },
@@ -101,8 +102,8 @@ export const EXPERIENCE = [
     branch: { from: 0.6, to: 0.775 },
     logo: { image: '/img/experience/youth-buzz.png' },
     card: {
-      kicker: 'Internship · Jun 2025 – Mar 2026',
-      title: 'Game Development Intern',
+      kicker: 'Jun 2025 – Mar 2026',
+      title: 'Game Development',
       org: 'Youth Buzz · Remote',
       bullets: [
         'Prototyping and optimizing VR and MR features in Unity',
@@ -121,8 +122,12 @@ export const EXPERIENCE = [
     logo: { image: '/img/experience/vyuxr.webp', cover: true },
     card: {
       kicker: 'Now · Since Nov 2026',
-      title: 'Unity / XR Intern',
+      title: 'Unity & XR Development',
       org: 'VyuXR Immersive Studios · Mumbai',
+      bullets: [
+        'Port games from Snap Spectacles to Unity for XREAL glasses',
+        'Build new XREAL games and multiplayer features in Unity',
+      ],
     },
   },
 ];

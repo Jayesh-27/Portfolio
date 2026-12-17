@@ -1,9 +1,7 @@
 import { lensAlignment } from './lens-geometry.js';
 import { createMenuFallback } from './vr-menu-fallback.js';
 import { createProjectPage } from './project-page.js';
-import { isZoomPanel, ZOOM_PANELS } from './project-lists.js';
-import { RESUME_PDF } from './resume-data.js';
-import { CONTACT } from './contact-data.js';
+import { isZoomPanel } from './project-lists.js';
 
 async function createQuestAtlas() {
   // The fallback uses rendered angles of the same mesh instead of warping a product photo.
@@ -154,37 +152,49 @@ export function setupHeadsetView(introFinished) {
   let wheelGestureHandled = false;
   let touchStart;
   const menu = document.querySelector('.vr-menu');
-  const flatMenu = createMenuFallback({ view, image, menu });
+  const touchLayout = matchMedia('(max-width: 760px), (orientation: portrait), (pointer: coarse)');
+  let direct = false;
+  let flatMenu;
+  // Keep taps in the same coordinate space as their labels. On phones the
+  // headset still turns, then we move into one lens with real HTML controls.
+  async function showDirect() {
+    scene = 'switching';
+    direct = true;
+    menu.hidden = true;
+    flatMenu ??= createMenuFallback({ view, exit });
+    // Hold the headset view briefly and finish moving through the right lens
+    // before showing the controls. Context loss can leave us already zoomed.
+    if (image.style.transform || reducedMotion.matches) project.show();
+    else await project.play(false, { direct: true });
+    flatMenu.show(!touchLayout.matches && !vr);
+    scene = 'headset';
+  }
   // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
   // project list or the Experience timeline.
   let activeList = 'projects';
   const project = createProjectPage({
-    view,
     image,
     onZoom(state) {
-      if (!vr) return;
-      vr.setZoom(state);
+      if (!vr || direct) return;
+      vr.setZoom(state, activeList);
       vr.setContent(state && state.progress >= 0.4 ? activeList : 'menu');
     },
   });
   let vr = null;
-  let vrSettled = false;
+  let vrReady;
   introFinished.then(() => { heroReady = true; });
-  // Load the 3D menu in the background once the intro is done. Entering never waits for it.
-  introFinished
-    .then(() => new Promise(resolve => ('requestIdleCallback' in window ? requestIdleCallback(resolve, { timeout: 1500 }) : setTimeout(resolve, 400))))
-    .then(() => import('./vr-scene.js'))
-    .then(module => module.createVRScene({ view, image, menu, onLost: handleVRLost }))
-    .catch(error => {
-      // Say why, so a flat menu can be traced (a warning, not an error: the flat menu is a working fallback).
-      console.warn('3D menu unavailable, using the flat menu:', error);
-      return null;
-    })
-    .then(instance => {
-      vr = instance;
-      vrSettled = true;
-      if (scene === 'headset') showMenu();
-    });
+  function prepareScene() {
+    if (touchLayout.matches) return;
+    vrReady ??= import('./vr-scene.js')
+      .then(module => module.createVRScene({ view, image, menu, onLost: handleVRLost }))
+      .then(instance => { vr = instance; })
+      .catch(error => { console.warn('Using the direct menu:', error.message); });
+  }
+  prepareScene();
+  touchLayout.addEventListener('change', () => {
+    if (!touchLayout.matches) prepareScene();
+    else if (scene === 'headset' && !direct) showMenu();
+  });
   rendererReady.then(renderer => {
     if (!renderer) return;
     renderer.canvas.setAttribute('aria-hidden', 'true');
@@ -220,54 +230,55 @@ export function setupHeadsetView(introFinished) {
     showMenu();
   }
 
-  // The 3D menu if it loaded; otherwise (WebGL off, files missing) a flat copy of the same buttons.
-  function showMenu() {
-    if (vr) {
-      menu.hidden = false;
-      flatMenu.hide();
-      try {
-        vr.start();
-      } catch {
-        handleVRLost();
-      }
-    } else if (vrSettled) {
-      menu.hidden = false;
-      flatMenu.show();
+  async function showMenu() {
+    if (touchLayout.matches) {
+      scene = 'switching';
+      await vr?.stop();
+      return showDirect();
+    }
+    // A slow renderer must never leave visitors staring at an empty headset.
+    await Promise.race([vrReady, new Promise(resolve => setTimeout(resolve, 800))]);
+    if (scene !== 'headset' || direct) return;
+    if (!vr || touchLayout.matches) return showDirect();
+    menu.hidden = false;
+    try {
+      vr.start();
+    } catch {
+      handleVRLost();
     }
   }
 
-  // The 3D menu broke while open (or could not start): keep the visitor in the headset with the flat menu.
   function handleVRLost() {
     vr = null;
-    vrSettled = true;
-    if (scene === 'headset') showMenu();
-    else if (scene === 'projects') project.setHint(true, ZOOM_PANELS[activeList].label);
+    if (scene === 'headset' || scene === 'projects') {
+      scene = 'headset';
+      showDirect();
+    }
   }
 
   async function hideMenu() {
-    flatMenu.hide();
-    if (vr) await vr.stop();
+    if (direct) {
+      flatMenu.hide();
+      if (reducedMotion.matches) project.hide();
+      else await project.play(true, { direct: true });
+      direct = false;
+    } else if (vr) await vr.stop();
     menu.hidden = true;
   }
 
-  // Projects and Experience: the camera zooms into the right lens. The 3D menu (panel and controller)
-  // stays and zooms with it; only its words change. Without the 3D menu, the flat one hides and a hint
-  // shows instead.
   async function openProject(listId) {
     if (scene !== 'headset') return;
     scene = 'opening';
     activeList = listId;
-    if (!vr) await hideMenu();
     if (reducedMotion.matches) project.show();
     else await project.play(false);
     scene = 'projects';
-    project.setHint(!vr, ZOOM_PANELS[activeList].label);
+    if (!vr) handleVRLost();
   }
 
   async function closeProject() {
     if (scene !== 'projects') return;
     scene = 'closing';
-    project.setHint(false);
     if (reducedMotion.matches) project.hide();
     else await project.play(true);
     scene = 'headset';
@@ -276,11 +287,8 @@ export function setupHeadsetView(introFinished) {
   }
 
   document.addEventListener('portfolio:menu-select', event => {
-    // Without the 3D panel there is nothing to zoom into for the resume: open the PDF itself.
-    if (event.detail?.id === 'resume' && !vr) window.open(RESUME_PDF, '_blank', 'noopener');
-    // Nor for Contact: open the visitor's mail app with my address instead.
-    else if (event.detail?.id === 'contact' && !vr) location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent('Hello from your portfolio')}`;
-    else if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
+    if (direct) return;
+    if (isZoomPanel(event.detail?.id)) openProject(event.detail.id);
     else if (event.detail?.id === 'back') closeProject();
   });
 
@@ -314,7 +322,8 @@ export function setupHeadsetView(introFinished) {
     }
     lastWheel = event.timeStamp;
     // Let the dialog and very short screens scroll normally, including their momentum.
-    if (browser.open || (scene === 'hero' && !atBottom())) wheelGestureHandled = true;
+    if (browser.open || (scene === 'hero' && !atBottom()) ||
+        (direct && event.target.closest?.('.xr-hub')?.scrollTop > 0)) wheelGestureHandled = true;
     if (wheelStartedDuringIntro) return;
     // One scroll gesture (momentum included) triggers at most one step, so closing Projects can't
     // also leave the headset.
@@ -328,6 +337,7 @@ export function setupHeadsetView(introFinished) {
 
   addEventListener('touchstart', event => {
     const touch = event.touches[0];
+    if (direct && event.target.closest('.xr-hub')?.scrollTop > 0) return;
     touchStart = heroReady && !browser.open && (scene !== 'hero' || atBottom()) && event.touches.length === 1
       ? { identifier: touch.identifier, clientX: touch.clientX, clientY: touch.clientY, time: event.timeStamp }
       : null;
@@ -368,6 +378,7 @@ export function setupHeadsetView(introFinished) {
 
   addEventListener('keydown', event => {
     if (browser.open) return;
+    if (direct && event.key !== 'Escape' && event.target.closest?.('a,button')) return;
     // Typing in Contact's message fields: keys are words, not navigation. Escape leaves the field first.
     if (event.target instanceof HTMLElement && event.target.matches('textarea, input')) {
       if (event.key === 'Escape' && !event.isComposing) {
