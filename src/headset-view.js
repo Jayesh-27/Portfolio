@@ -152,12 +152,15 @@ export function setupHeadsetView(introFinished) {
   let wheelGestureHandled = false;
   let touchStart;
   const menu = document.querySelector('.vr-menu');
+  const loading = view.querySelector('.vr-loading');
+  loading.querySelector('button').addEventListener('click', showDirect);
   const touchLayout = matchMedia('(max-width: 760px), (orientation: portrait), (pointer: coarse)');
   let direct = false;
   let flatMenu;
   // Keep taps in the same coordinate space as their labels. On phones the
   // headset still turns, then we move into one lens with real HTML controls.
   async function showDirect() {
+    loading.hidden = true;
     scene = 'switching';
     direct = true;
     menu.hidden = true;
@@ -238,9 +241,17 @@ export function setupHeadsetView(introFinished) {
       await vr?.stop();
       return showDirect();
     }
-    // Allow a cold network load to finish, even when reduced motion skips the headset turn.
-    // If loading stalls, the direct menu still gives visitors access to every section.
-    await Promise.race([vrReady, new Promise(resolve => setTimeout(resolve, 4000))]);
+    if (!vrLoadFinished) {
+      // Allow a cold network load to finish while giving visitors a way to browse immediately.
+      const showLoading = setTimeout(() => {
+        if (scene === 'headset' && !direct) loading.hidden = false;
+      }, 700);
+      let deadline;
+      await Promise.race([vrReady, new Promise(resolve => { deadline = setTimeout(resolve, 15000); })]);
+      clearTimeout(showLoading);
+      clearTimeout(deadline);
+      loading.hidden = true;
+    }
     if (scene !== 'headset' || direct) return;
     if (!vr || touchLayout.matches) return showDirect();
     menu.hidden = false;
@@ -260,6 +271,7 @@ export function setupHeadsetView(introFinished) {
   }
 
   async function hideMenu() {
+    loading.hidden = true;
     if (direct) {
       flatMenu.hide();
       if (reducedMotion.matches) project.hide();

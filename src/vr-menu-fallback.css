@@ -39,7 +39,7 @@
   letter-spacing: .08em;
 }
 .xr-panel header div span { color: #c3dbff; font-size: clamp(13px, 1.5vw, 17px); }
-.exit-vr {
+.exit-vr, .vr-loading-action {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -214,3 +214,19 @@
   .headset-active .panel-body:has(.xr-form) { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
   .xr-form { margin-top: 0; }
 }
+
+.vr-loading {
+  position: absolute;
+  inset: auto 0 max(16px, env(safe-area-inset-bottom));
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  padding: 10px 16px;
+  background: #101b2e;
+  color: #f7faff;
+  border: 1px solid #b7d4ff70;
+  border-radius: 16px;
+  text-align: center;
+}
+.vr-loading p { margin: 0 0 8px; }
+.vr-loading button { margin-inline: auto; }
