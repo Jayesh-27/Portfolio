@@ -166,7 +166,7 @@ export function setupHeadsetView(introFinished) {
     // before showing the controls. Context loss can leave us already zoomed.
     if (image.style.transform || reducedMotion.matches) project.show();
     else await project.play(false, { direct: true });
-    flatMenu.show(!touchLayout.matches && !vr);
+    flatMenu.show(!touchLayout.matches && vrLoadFinished && !vr);
     scene = 'headset';
   }
   // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
@@ -182,13 +182,15 @@ export function setupHeadsetView(introFinished) {
   });
   let vr = null;
   let vrReady;
+  let vrLoadFinished = false;
   introFinished.then(() => { heroReady = true; });
   function prepareScene() {
     if (touchLayout.matches) return;
     vrReady ??= import('./vr-scene.js')
       .then(module => module.createVRScene({ view, image, menu, onLost: handleVRLost }))
       .then(instance => { vr = instance; })
-      .catch(error => { console.warn('Using the direct menu:', error.message); });
+      .catch(error => { console.warn('Using the direct menu:', error.message); })
+      .finally(() => { vrLoadFinished = true; });
   }
   prepareScene();
   touchLayout.addEventListener('change', () => {
@@ -236,8 +238,9 @@ export function setupHeadsetView(introFinished) {
       await vr?.stop();
       return showDirect();
     }
-    // A slow renderer must never leave visitors staring at an empty headset.
-    await Promise.race([vrReady, new Promise(resolve => setTimeout(resolve, 800))]);
+    // Allow a cold network load to finish, even when reduced motion skips the headset turn.
+    // If loading stalls, the direct menu still gives visitors access to every section.
+    await Promise.race([vrReady, new Promise(resolve => setTimeout(resolve, 4000))]);
     if (scene !== 'headset' || direct) return;
     if (!vr || touchLayout.matches) return showDirect();
     menu.hidden = false;
