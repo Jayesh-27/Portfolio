@@ -29,6 +29,10 @@
 - `src/quest-model.js` renders the Quest 3 scan in `public/models/quest-3.glb`. The same canvas floats in the hero and moves toward the viewer. When WebGL is unavailable, `public/img/devices/quest-3-turn.webp` supplies 48 rendered angles of the same scan. Keep the attribution in `public/models/quest-3-credit.txt` with the assets.
 - The handoff matches the 3D lens centers to `public/img/devices/quest-3-pov.webp` and reveals the image through both lenses. Keep the portrait and paper visible under the moving headset in both directions. The turn reveals both lenses. Phones then zoom into the landscape for one touch menu.
 
+## Default resume
+
+Jayesh's default, ready-to-send resume is `Resumes/Current/Jayesh_Fatnani_Resume.pdf`. Its matching LaTeX source lives beside it. Use this version unless Jayesh requests a tailored resume. For a job description, follow `Resumes/README.md` and save a separate copy under `Resumes/Applications/`. The portfolio publishes the same default PDF and its preview. Rebuild both with `python -I -X utf8 Resumes/build.py --portfolio` when Jayesh requests a change to the default.
+
 ## VR menu
 
 - After the Quest 3 turn completes, `src/headset-view.js` starts `src/vr-scene.js` (loaded in the background once the intro ends, so entry never waits on it). `src/lens-geometry.js` is the single source for the lens centers and ellipse sizes in the POV artwork's pixel space. The headset hand-off, the menu viewports, and the lens mask all read it.
