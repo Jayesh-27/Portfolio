@@ -155,6 +155,17 @@ export function setupHeadsetView(introFinished) {
   const loading = view.querySelector('.vr-loading');
   loading.querySelector('button').addEventListener('click', showDirect);
   const touchLayout = matchMedia('(max-width: 760px), (orientation: portrait), (pointer: coarse)');
+  const phoneLayout = matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-width: 960px) and (max-height: 500px)');
+  const tip = view.querySelector('.desktop-tip');
+  let tipTimer;
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tip.hidden = true;
+  }
+  tip.querySelector('button').addEventListener('click', () => {
+    hideTip();
+    view.focus({ preventScroll: true });
+  });
   let direct = false;
   let flatMenu;
   // Keep taps in the same coordinate space as their labels. On phones the
@@ -170,6 +181,13 @@ export function setupHeadsetView(introFinished) {
     if (image.style.transform || reducedMotion.matches) project.show();
     else await project.play(false, { direct: true });
     flatMenu.show(!touchLayout.matches && vrLoadFinished && !vr);
+    if (phoneLayout.matches) {
+      tip.hidden = false;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => {
+        if (!tip.contains(document.activeElement)) hideTip();
+      }, 7000);
+    }
     scene = 'headset';
   }
   // The artwork zooms into the right lens; the 3D menu zooms with it and swaps its words part-way to the
@@ -271,6 +289,7 @@ export function setupHeadsetView(introFinished) {
   }
 
   async function hideMenu() {
+    hideTip();
     loading.hidden = true;
     if (direct) {
       flatMenu.hide();

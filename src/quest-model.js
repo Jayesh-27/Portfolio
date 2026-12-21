@@ -41,7 +41,8 @@ export async function createQuestRenderer() {
     }
     model.position.set((x - width / 2) / 100, (height / 2 - y) / 100, 0);
     model.scale.setScalar(size / 296);
-    model.rotation.set(-.22 * (1 - turn), .68 + (Math.PI - .68) * turn, roll, 'YXZ');
+    // Roll in screen space, matching the CSS rotation of the idle canvas.
+    model.rotation.set(-.22 * (1 - turn), .68 + (Math.PI - .68) * turn, roll, 'ZYX');
     renderer.render(scene, camera);
   }
 

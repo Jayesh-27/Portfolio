@@ -5,7 +5,8 @@ import { setupPortfolio } from './portfolio.js';
 const portrait = document.querySelector('.portrait');
 const browser = document.querySelector('.browser');
 // Transparent eyewear layers registered to the final video frame.
-const looks = ['quest3', 'quest3s', 'rayban'].map((name) => {
+// The archived Ray-Ban overlay can be restored by adding 'rayban' here.
+const looks = ['quest3', 'quest3s'].map((name) => {
   const photo = new Image();
   photo.src = '/img/overlay-' + name + '.webp';
   return photo;

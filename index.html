@@ -31,11 +31,13 @@
         </div>
         <div class="hardware">
           <ul class="hardware-group" role="list" aria-label="VR headsets">
-            <li class="hardware-quest-3"><img src="/img/devices/quest-3.webp" width="480" height="299" alt="Meta Quest 3" /></li>
+            <li class="hardware-quest-3"><img src="/img/devices/quest-3-idle.webp" width="480" height="299" alt="Meta Quest 3" /></li>
             <li class="hardware-quest-3s"><img src="/img/devices/quest-3s.webp" width="480" height="286" alt="Meta Quest 3S" /></li>
             <li class="hardware-quest-2"><img src="/img/devices/quest-2.webp" width="480" height="285" alt="Meta Quest 2" /></li>
+            <li class="hardware-quest-pro"><img src="/img/devices/quest-pro.webp" width="500" height="259" alt="Meta Quest Pro" /></li>
           </ul>
-          <ul class="hardware-group" role="list" aria-label="Smart glasses">
+          <!-- Archived hero hardware. Remove hidden to restore the original glasses. -->
+          <ul class="hardware-group" role="list" aria-label="Smart glasses" hidden>
             <li class="hardware-ray-ban"><img src="/img/devices/ray-ban-meta.webp" width="560" height="196" alt="Ray-Ban Meta Wayfarer" /></li>
             <li class="hardware-aura"><img src="/img/devices/xreal-aura.webp" width="480" height="188" alt="XREAL Aura" /></li>
           </ul>
@@ -49,7 +51,7 @@
         <div class="work-grid"></div>
       </section>
       <button class="enter-vr" type="button">
-        Scroll to enter VR <span aria-hidden="true">↓</span>
+        Scroll to Enter VR <span aria-hidden="true">↓</span>
         <svg aria-hidden="true">
           <rect width="100%" height="100%" rx="22" pathLength="100" />
           <rect width="100%" height="100%" rx="22" pathLength="100" />
@@ -71,6 +73,10 @@
     </dialog>
     <section class="headset-view" aria-label="Inside the Quest 3" tabindex="-1" hidden>
       <img src="/img/devices/quest-3-pov.webp" draggable="false" width="1672" height="941" alt="Two headset lenses frame a blue mountain landscape at dusk." />
+      <div class="desktop-tip" hidden>
+        <p role="status">For the full VR experience, visit on a desktop or laptop.</p>
+        <button type="button" aria-label="Dismiss viewing tip">×</button>
+      </div>
       <div class="vr-loading" hidden>
         <p role="status">Loading the 3D controller…</p>
         <button class="vr-loading-action" type="button">Open standard menu</button>

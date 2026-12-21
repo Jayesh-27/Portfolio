@@ -86,11 +86,14 @@ html { overscroll-behavior: none; }
   rotate: var(--device-tilt);
 }
 .hardware-group li { animation: device-float var(--float-duration) ease-in-out var(--float-delay) infinite; }
-.hardware-quest-3  { --device-x: 51%; --device-y: 20%; --device-size: 11; --device-tilt: -20deg; --float-duration: 8s; --float-delay: -2s; }
-.hardware-quest-3s { --device-x: 54%; --device-y: 49%; --device-size: 8; --device-tilt: 14deg; --float-duration: 9s; --float-delay: -6s; }
-.hardware-quest-2  { --device-x: 49%; --device-y: 80%; --device-size: 8; --device-tilt: -12deg; --float-duration: 10s; --float-delay: -4s; }
+.hardware-quest-3  { --device-x: 51%; --device-y: 24%; --device-size: 11; --device-tilt: -20deg; --float-duration: 8s; --float-delay: -2s; }
+.hardware-quest-3s { --device-x: 91%; --device-y: 35%; --device-size: 8; --device-tilt: -14deg; --float-duration: 9s; --float-delay: -6s; }
+.hardware-quest-2  { --device-x: 91%; --device-y: 71%; --device-size: 8; --device-tilt: 12deg; --float-duration: 10s; --float-delay: -4s; }
 .hardware-ray-ban  { --device-x: 92%; --device-y: 23%; --device-size: 11; --device-tilt: 16deg; --float-duration: 8.5s; --float-delay: -7s; }
 .hardware-aura     { --device-x: 93%; --device-y: 54%; --device-size: 10; --device-tilt: -23deg; --float-duration: 9.5s; --float-delay: -3s; }
+.hardware-quest-pro { --device-x: 51%; --device-y: 59%; --device-size: 11; --device-tilt: 7deg; --float-duration: 9s; --float-delay: -5s; }
+/* Face the portrait using the three-quarter product angle from VRcompare. */
+.hardware-quest-pro img, .hardware-quest-3s img, .hardware-quest-2 img { scale: -1 1; }
 .hardware img { display: block; width: 100%; height: auto; filter: drop-shadow(2px 6px 6px #362b2559); }
 .hardware-aura img { scale: -1 1; }
 @keyframes device-float {
@@ -130,7 +133,7 @@ html { overscroll-behavior: none; }
   min-height: 44px;
   border: 1px solid #821d2b80;
   background: #fffcf5;
-  box-shadow: 0 3px 13px #821d2b24, 0 0 16px #f28a5833;
+  box-shadow: 0 7px 18px #821d2b52, 0 0 20px #f28a5852;
   font-size: clamp(15px, 1.15vw, 19px);
 }
 .hero .enter-vr:hover { background: var(--wine); color: white; }
@@ -165,6 +168,7 @@ html { overscroll-behavior: none; }
   .identity { align-self: flex-end; margin-bottom: min(19cqw, 22cqh); }
   .identity h1 { font-size: 11.25cqw; }
   .hardware-quest-3  { --device-x: 26%; --device-y: 20%; --device-size: 20; max-width: 30cqh; }
+  .hardware-quest-pro { --device-x: 47%; --device-y: 37%; --device-size: 16; }
   .hardware-ray-ban { --device-x: 50%; --device-y: 13%; --device-size: 16; }
   .hardware-quest-3s, .hardware-quest-2, .hardware-aura { display: none; }
 }
@@ -190,7 +194,8 @@ html { overscroll-behavior: none; }
   .identity { margin-bottom: min(25cqw, 18cqh); }
   .identity h1 { font-size: min(11.5cqw, 17cqh); }
   .portrait { height: min(104%, 86cqw); bottom: -7cqw; }
-  .hardware-quest-3 { --device-x: 19%; --device-y: 21%; --device-size: 25; max-width: 33cqh; }
+  .hardware-quest-3 { --device-x: 35%; --device-y: 14%; --device-size: 22; max-width: 33cqh; }
+  .hardware-quest-pro { --device-x: 35%; --device-y: 35%; --device-size: 19; }
   .hardware-ray-ban { --device-x: 43%; --device-y: 15%; --device-size: 19; }
 }
 .glass { position: fixed; top: 0; left: 0; z-index: 3; pointer-events: none; }
@@ -238,3 +243,36 @@ html { overscroll-behavior: none; }
   .ready .portrait > .still { transition: none; }
   .hardware-group li { animation: none; }
 }
+
+.desktop-tip {
+  position: fixed;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: min(310px, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid #fff4;
+  border-radius: 14px;
+  background: #18263a;
+  color: #f8fafc;
+  box-shadow: 0 4px 18px #1115;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.desktop-tip button {
+  flex: 0 0 44px;
+  color: inherit;
+  cursor: pointer;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff14;
+  font-size: 24px;
+}
+.desktop-tip button:focus-visible { outline: 2px solid #c3dbff; outline-offset: -3px; }
