@@ -44,7 +44,7 @@ html { overscroll-behavior: none; }
   overflow: clip;
   border-bottom: 1px solid var(--line);
 }
-.identity { z-index: 2; }
+.identity { z-index: 3; }
 .identity h1 {
   margin-left: -.055em;
   font-size: min(9.6cqw, 38cqh);
@@ -64,8 +64,10 @@ html { overscroll-behavior: none; }
 }
 .portrait > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .portrait video {
-  mask-image: radial-gradient(ellipse 43% 78% at 50% 66%, #000 72%, transparent 100%),
+  mask-image: linear-gradient(transparent, #000 1.4%),
+    radial-gradient(ellipse 43% 78% at 50% 66%, #000 72%, transparent 100%),
     radial-gradient(ellipse 24% 54% at 50% 30%, #000 65%, transparent 100%);
+  mask-composite: intersect, add;
 }
 .portrait > .still { visibility: hidden; }
 .ready .portrait > .still {
@@ -73,7 +75,8 @@ html { overscroll-behavior: none; }
   filter: drop-shadow(clamp(4px, .65vw, 12px) clamp(6px, .9vw, 16px) clamp(7px, 1.1vw, 20px) #352b234f);
   transition: filter .85s ease-out;
 }
-.hardware { position: absolute; inset: 0; pointer-events: none; }
+/* Keep the portrait video's baked-in backdrop behind the floating devices. */
+.hardware { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
 .hardware-group { list-style: none; padding: 0; }
 .hardware-group li {
   --float-x: clamp(2px, .3vw, 6px);
